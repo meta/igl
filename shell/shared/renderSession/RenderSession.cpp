@@ -205,7 +205,7 @@ void RenderSession::runUpdate(SurfaceTextures surfaceTextures) noexcept {
   }
 
   // Initialize benchmark tracker on first call if not already done
-  if (shellParams_ && shellParams_->benchmarkParams.has_value() && !benchmarkTracker_) {
+  if (!benchmarkTracker_) {
     initBenchmarkTracker();
   }
 
