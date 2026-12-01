@@ -46,6 +46,7 @@ class Texture : public ITexture {
   [[nodiscard]] ResourceStorage getStorage() const override;
   uint32_t getSamples() const override;
   uint32_t getNumMipLevels() const override;
+  [[nodiscard]] bool supportsUpload() const override;
   void generateMipmap(ICommandQueue& cmdQueue,
                       const TextureRangeDesc* IGL_NULLABLE range = nullptr) const override;
   void generateMipmap(ICommandBuffer& cmdBuffer,
@@ -96,6 +97,9 @@ class Texture : public ITexture {
   TextureDesc desc_;
   // desc_.storage is rewritten by create(); this is what the caller asked for.
   ResourceStorage requestedStorage_ = ResourceStorage::Invalid;
+  // Set by createView(): the first mip level and layer of the base texture that the view shows.
+  uint32_t viewMipLevel_{0};
+  uint32_t viewLayer_{0};
   mutable base::AttachmentInteropDesc attachmentDesc_; // Cached for IAttachmentInterop::getDesc()
 
   std::shared_ptr<VulkanTexture> texture_;

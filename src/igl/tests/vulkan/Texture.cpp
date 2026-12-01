@@ -33,6 +33,47 @@ class TextureVulkanTest : public ::testing::Test {
 
   // Member variables
  protected:
+  static constexpr std::array<uint32_t, 4> kBaseData = {0x11223344,
+                                                        0x11223344,
+                                                        0x11223344,
+                                                        0x11223344};
+  static constexpr std::array<uint32_t, 4> kViewData = {0xdeadbeef,
+                                                        0xdeadbeef,
+                                                        0xdeadbeef,
+                                                        0xdeadbeef};
+
+  // Uploads `kBaseData` to level 0 and layer 0 of a 2 x 2 texture made from `textureDesc`, then
+  // `kViewData` through a view of it made from `viewDesc`. Checks that the upload through the view
+  // returns `expectedCode`, and that level 0 and layer 0 of the texture then hold `expectedData`.
+  void uploadThroughView(const TextureDesc& textureDesc,
+                         const TextureViewDesc& viewDesc,
+                         Result::Code expectedCode,
+                         const std::array<uint32_t, 4>& expectedData,
+                         const char* label) {
+    Result ret;
+    auto texture = iglDev_->createTexture(textureDesc, &ret);
+    ASSERT_TRUE(ret.isOk()) << label << ": " << ret.message;
+    ASSERT_NE(texture, nullptr) << label;
+    const TextureRangeDesc levelZeroLayerZero = texture->getFullRange(0).atLayer(0);
+    ret = texture->upload(levelZeroLayerZero, kBaseData.data());
+    ASSERT_TRUE(ret.isOk()) << label << ": " << ret.message;
+
+    auto view = iglDev_->createTextureView(texture, viewDesc, &ret);
+    ASSERT_TRUE(ret.isOk()) << label << ": " << ret.message;
+    ASSERT_NE(view, nullptr) << label;
+    EXPECT_TRUE(texture->supportsUpload()) << label;
+    EXPECT_EQ(view->supportsUpload(), expectedCode == Result::Code::Ok) << label;
+
+    ret = view->upload(view->getFullRange(0), kViewData.data());
+    EXPECT_EQ(ret.code, expectedCode) << label << ": " << ret.message;
+
+    auto cmdQueue = iglDev_->createCommandQueue({}, &ret);
+    ASSERT_TRUE(ret.isOk()) << label << ": " << ret.message;
+    ASSERT_NE(cmdQueue, nullptr) << label;
+    util::validateUploadedTextureRange(
+        *iglDev_, *cmdQueue, texture, levelZeroLayerZero, expectedData.data(), label);
+  }
+
   std::shared_ptr<IDevice> iglDev_;
 };
 
@@ -117,6 +158,47 @@ TEST_F(TextureVulkanTest, AutoGenerateMipmapOnUpload) {
                                      texture->getFullRange(1),
                                      kExpectedMip1Data.data(),
                                      "AutoGen: Generated level (1)");
+}
+
+TEST_F(TextureVulkanTest, UploadThroughAViewOfAnotherMipLevelIsRefused) {
+  TextureDesc textureDesc = TextureDesc::new2D(TextureFormat::RGBA_UNorm8,
+                                               2,
+                                               2,
+                                               TextureDesc::TextureUsageBits::Sampled |
+                                                   TextureDesc::TextureUsageBits::Attachment);
+  textureDesc.numMipLevels = 2;
+  uploadThroughView(textureDesc,
+                    TextureViewDesc{.mipLevel = 1},
+                    Result::Code::InvalidOperation,
+                    kBaseData,
+                    "Level 0 after an upload through a view of level 1");
+}
+
+TEST_F(TextureVulkanTest, UploadThroughAViewOfAnotherLayerIsRefused) {
+  uploadThroughView(TextureDesc::new2DArray(TextureFormat::RGBA_UNorm8,
+                                            2,
+                                            2,
+                                            2,
+                                            TextureDesc::TextureUsageBits::Sampled |
+                                                TextureDesc::TextureUsageBits::Attachment),
+                    TextureViewDesc{.layer = 1},
+                    Result::Code::InvalidOperation,
+                    kBaseData,
+                    "Layer 0 after an upload through a view of layer 1");
+}
+
+TEST_F(TextureVulkanTest, UploadThroughAViewOfLevelZeroWritesTheTexture) {
+  TextureDesc textureDesc = TextureDesc::new2D(TextureFormat::RGBA_UNorm8,
+                                               2,
+                                               2,
+                                               TextureDesc::TextureUsageBits::Sampled |
+                                                   TextureDesc::TextureUsageBits::Attachment);
+  textureDesc.numMipLevels = 2;
+  uploadThroughView(textureDesc,
+                    TextureViewDesc{},
+                    Result::Code::Ok,
+                    kViewData,
+                    "Level 0 after an upload through a view of level 0");
 }
 
 TEST_F(TextureVulkanTest, ManualMipmapGeneration) {

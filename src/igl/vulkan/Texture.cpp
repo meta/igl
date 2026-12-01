@@ -356,6 +356,8 @@ Result Texture::createView(const Texture& baseTexture, const TextureViewDesc& de
   requestedStorage_ = baseTexture.requestedStorage_;
   desc_.numLayers = desc.numLayers;
   desc_.numMipLevels = desc.numMipLevels;
+  viewMipLevel_ = desc.mipLevel;
+  viewLayer_ = desc.layer;
 
   const TextureType type = desc_.type;
   if (!IGL_DEBUG_VERIFY(type == TextureType::TwoD || type == TextureType::TwoDArray ||
@@ -566,6 +568,12 @@ uint32_t Texture::getSamples() const {
 
 uint32_t Texture::getNumMipLevels() const {
   return desc_.numMipLevels;
+}
+
+bool Texture::supportsUpload() const {
+  // uploadInternal() writes the shared image at the range's own mip level and layer, so an upload
+  // through a view that starts at another mip level or layer would write the wrong subresource.
+  return viewMipLevel_ == 0 && viewLayer_ == 0 && ITexture::supportsUpload();
 }
 
 // The texture_ and immediate_ dereferences below are guarded by release-effective
