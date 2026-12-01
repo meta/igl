@@ -208,6 +208,27 @@ TEST_F(TextureVulkanTest, VolumeTextureExtentCasts) {
   EXPECT_EQ(texture->getFormat(), TextureFormat::RGBA_UNorm8) << "format";
 }
 
+TEST_F(TextureVulkanTest, MultiplanarUploadRefusesBytesPerRow) {
+  constexpr uint32_t kWidth = 8u;
+  constexpr uint32_t kHeight = 8u;
+  // A 4:2:0 image is a full-size luma plane and half as many bytes again of chroma.
+  const std::array<uint8_t, kWidth * kHeight * 3 / 2> pixels{};
+  for (const TextureFormat format : {TextureFormat::YUV_NV12, TextureFormat::YUV_420p}) {
+    Result ret;
+    auto texture = iglDev_->createTexture(
+        TextureDesc::new2D(format, kWidth, kHeight, TextureDesc::TextureUsageBits::Sampled), &ret);
+    ASSERT_TRUE(ret.isOk()) << ret.message.c_str();
+    ASSERT_NE(texture, nullptr);
+    const TextureRangeDesc range = texture->getFullRange();
+
+    ret = texture->upload(range, pixels.data());
+    EXPECT_TRUE(ret.isOk()) << ret.message.c_str();
+
+    ret = texture->upload(range, pixels.data(), kWidth);
+    EXPECT_EQ(ret.code, Result::Code::ArgumentInvalid) << ret.message.c_str();
+  }
+}
+
 // Exercises the Exportable branch of Texture::create() where the width/height/depth
 // and numMipLevels casts feed the VkExtent3D passed to createWithExportMemory().
 // Exportable textures are only supported on Windows/Linux/Android (see the platform
