@@ -72,6 +72,11 @@ CommandBuffer::CommandBuffer(VulkanContext& ctx,
   IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_CREATE);
 }
 
+[[nodiscard]] VulkanImmediateCommands::SubmitHandle CommandBuffer::getAcceptedSubmitHandle()
+    const noexcept {
+  return acceptedSubmitHandle_;
+}
+
 CommandBuffer::~CommandBuffer() {
   // A command buffer that executes slots of reusable command buffers and is destroyed before it is
   // submitted runs nothing: it gives back the slots, its Vulkan command buffer and its count in the

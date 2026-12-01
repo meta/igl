@@ -105,8 +105,9 @@ class CommandBuffer final : public ICommandBuffer,
                            uint32_t level,
                            uint32_t layer) override;
 
-  /// @brief Waits until the command buffer has been executed by the device. For a reusable command
-  /// buffer, waits for the last submission that runs one of its recordings.
+  /// @brief Waits, within the context's fence timeout, until the device has executed the command
+  /// buffer, then forgets the handle it waited for; it does not tell whether the wait completed.
+  /// For a reusable command buffer, waits for the last submission that runs one of its recordings.
   void waitUntilCompleted() override;
 
   /// @brief Not implemented
@@ -144,6 +145,15 @@ class CommandBuffer final : public ICommandBuffer,
   [[nodiscard]] VulkanImmediateCommands::SubmitHandle getNextSubmitHandle() const {
     return wrapper_ ? wrapper_->handle : handle_;
   }
+
+  /// @brief Returns the handle of the submission that CommandQueue::submit() accepted for this
+  /// one-shot command buffer: set only when Vulkan returned VK_SUCCESS for its vkEndCommandBuffer()
+  /// and vkQueueSubmit*() calls. It is empty before submit(), when submit() refused the command
+  /// buffer, discarded it without submitting it or Vulkan failed the submission, and always for a
+  /// reusable command buffer, whose runs the queue tracks per slot. waitUntilCompleted() leaves it
+  /// unchanged. It identifies the accepted submission; it is not evidence that the submission
+  /// completed.
+  [[nodiscard]] VulkanImmediateCommands::SubmitHandle getAcceptedSubmitHandle() const noexcept;
 
   /// @brief Returns the descriptor pool arenas of the slot that a reusable command buffer records,
   /// and null otherwise
@@ -316,7 +326,13 @@ class CommandBuffer final : public ICommandBuffer,
   std::shared_ptr<IFramebuffer> framebuffer_;
   mutable std::shared_ptr<ITexture> presentedSurface_;
 
+  // The handle that submit() returned, which waitUntilCompleted() waits for within the fence
+  // timeout and then clears whatever the wait returned: an empty handle after a wait certifies
+  // nothing. A reusable command buffer waits for its last run (`Reusable::lastSubmission`) instead.
   VulkanImmediateCommands::SubmitHandle lastSubmitHandle_ = {};
+  // the handle of the submission that submit() accepted for a one-shot command buffer, which
+  // nothing clears
+  VulkanImmediateCommands::SubmitHandle acceptedSubmitHandle_{};
 
   // The slot of the Timer in `desc.timer` that measures this command buffer
   uint32_t timerSlot_ = 0;

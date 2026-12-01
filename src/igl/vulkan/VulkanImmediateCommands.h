@@ -283,6 +283,10 @@ class VulkanImmediateCommands final {
   /// @brief The last submitted handle. Updated on `submit()`
   SubmitHandle lastSubmitHandle_ = SubmitHandle();
   SubmitHandle nextSubmitHandle_ = SubmitHandle();
+  /// @brief What the last `submit()` got from Vulkan: the first failure of its vkEndCommandBuffer()
+  /// and vkQueueSubmit*() calls, or VK_SUCCESS. `submit()` returns its handle whatever this is.
+  /// Updated on `submit()`
+  VkResult lastSubmitResult_ = VK_SUCCESS;
 
   /// @brief The semaphore submitted with the last command buffer. Updated on `submit()`
   VkSemaphoreSubmitInfo lastSubmitSemaphore_{};

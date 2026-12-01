@@ -1480,6 +1480,20 @@ TEST_F(ReusableCommandBufferPendingRunsVulkanTest, ExecuteCommandsReplaysOutstan
   replayOutstandingFrames(true);
 }
 
+TEST_F(ReusableCommandBufferVulkanTest, AReusableCommandBufferHasNoAcceptedSubmitHandle) {
+  const std::shared_ptr<ICommandBuffer> reusable = createReusable(false);
+  ASSERT_NE(reusable, nullptr);
+  const std::shared_ptr<ICommandBuffer> cmdBuf = createCommandBuffer();
+  ASSERT_NE(cmdBuf, nullptr);
+  const auto& vulkanReusable = static_cast<const vulkan::CommandBuffer&>(*reusable);
+  encodePasses(*reusable);
+  ASSERT_TRUE(submitAndRun(*cmdBuf, *reusable, false));
+  // the queue tracks its runs per slot
+  EXPECT_TRUE(vulkanReusable.getAcceptedSubmitHandle().empty());
+  reusable->waitUntilCompleted();
+  EXPECT_TRUE(vulkanReusable.getAcceptedSubmitHandle().empty());
+}
+
 TEST_F(ReusableCommandBufferVulkanTest, SubmitFailsUntilTheLastRunOfTheSlotCompletes) {
   runPendingSlot(false);
 }

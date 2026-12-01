@@ -343,7 +343,9 @@ VulkanImmediateCommands::SubmitHandle VulkanImmediateCommands::submit(
   IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_SUBMIT);
 
   IGL_DEBUG_ASSERT(wrapper.isEncoding);
-  VK_ASSERT(vf_.vkEndCommandBuffer(wrapper.cmdBuf));
+  const VkResult endResult = vf_.vkEndCommandBuffer(wrapper.cmdBuf);
+  VK_ASSERT(endResult);
+  VkResult submitResult = VK_SUCCESS;
 
   const std::array<VkCommandBuffer, 2> cmdBufs = {wrapper.cmdBuf, nextCmdBuf};
   const uint32_t numCmdBufs = nextCmdBuf != VK_NULL_HANDLE ? 2u : 1u;
@@ -406,6 +408,7 @@ VulkanImmediateCommands::SubmitHandle VulkanImmediateCommands::submit(
     if (!checkDeviceLost(result)) {
       VK_ASSERT(result);
     }
+    submitResult = result;
     IGL_PROFILER_ZONE_END();
   } else {
     // @lint-ignore CLANGTIDY
@@ -467,12 +470,14 @@ VulkanImmediateCommands::SubmitHandle VulkanImmediateCommands::submit(
     if (!checkDeviceLost(result)) {
       VK_ASSERT(result);
     }
+    submitResult = result;
     IGL_PROFILER_ZONE_END();
   }
 
   lastSubmitSemaphore_.semaphore = signalChainSemaphore ? wrapper.semaphore.vkSemaphore_
                                                         : VK_NULL_HANDLE;
   lastSubmitHandle_ = wrapper.handle;
+  lastSubmitResult_ = endResult != VK_SUCCESS ? endResult : submitResult;
   numWaitSemaphores_ = 0;
   numSignalSemaphores_ = 0;
 

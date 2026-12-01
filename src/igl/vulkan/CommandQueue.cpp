@@ -196,6 +196,10 @@ SubmitHandle CommandQueue::endCommandBuffer(VulkanContext& ctx,
   if (!ctx.config_.enableDescriptorIndexing && !ctx.immediate_->isAnyCommandBufferEncoding()) {
     ctx.pruneTextures();
   }
+  if (!cmdBuffer->reusable_ && !submitHandle.empty() &&
+      ctx.immediate_->lastSubmitResult_ == VK_SUCCESS) {
+    cmdBuffer->acceptedSubmitHandle_ = submitHandle;
+  }
   return finishCommandBuffer(submitHandle);
 }
 

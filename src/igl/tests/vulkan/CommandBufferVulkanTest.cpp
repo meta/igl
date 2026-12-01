@@ -9,16 +9,23 @@
 
 #include "../util/TestDevice.h"
 
+#include <memory>
+#include <tuple>
 #include <vector>
 #include <igl/ComputeCommandEncoder.h>
 #include <igl/Framebuffer.h>
 #include <igl/RenderCommandEncoder.h>
 #include <igl/RenderPass.h>
 #include <igl/Texture.h>
+#include <igl/tests/util/device/vulkan/TestDevice.h> // IWYU pragma: keep
 #include <igl/vulkan/Buffer.h>
 #include <igl/vulkan/CommandBuffer.h>
 #include <igl/vulkan/Device.h>
+#include <igl/vulkan/PlatformDevice.h>
 #include <igl/vulkan/VulkanContext.h>
+#include <igl/vulkan/VulkanFunctionTable.h>
+#include <igl/vulkan/VulkanImmediateCommands.h>
+#include <igl/vulkan/VulkanSemaphore.h>
 
 #if IGL_PLATFORM_WINDOWS || IGL_PLATFORM_ANDROID || IGL_PLATFORM_MACOSX || IGL_PLATFORM_LINUX
 
@@ -162,6 +169,70 @@ std::vector<uint32_t> readBuffer(IBuffer& buffer) {
   buffer.unmap();
   return contents;
 }
+
+// While in scope, every vkQueueSubmit() and vkQueueSubmit2KHR() call runs the real call and then
+// reports VK_ERROR_OUT_OF_DEVICE_MEMORY, so the submission still completes and the test can wait
+// for it. There is one QueueSubmitFailure at a time.
+class QueueSubmitFailure {
+ public:
+  explicit QueueSubmitFailure(vulkan::VulkanContext& ctx) :
+    // VulkanContext exposes its function table as a const reference to a table that it owns
+    table_(const_cast<VulkanFunctionTable&>(ctx.vf_)) {
+    state() = {
+        .submit = table_.vkQueueSubmit,
+        .submit2 = table_.vkQueueSubmit2KHR,
+    };
+    table_.vkQueueSubmit = submit;
+    if (table_.vkQueueSubmit2KHR != nullptr) {
+      table_.vkQueueSubmit2KHR = submit2;
+    }
+  }
+
+  ~QueueSubmitFailure() {
+    table_.vkQueueSubmit = state().submit;
+    table_.vkQueueSubmit2KHR = state().submit2;
+  }
+
+  QueueSubmitFailure(const QueueSubmitFailure&) = delete;
+  QueueSubmitFailure& operator=(const QueueSubmitFailure&) = delete;
+  QueueSubmitFailure(QueueSubmitFailure&&) = delete;
+  QueueSubmitFailure& operator=(QueueSubmitFailure&&) = delete;
+
+  static constexpr VkResult kFailure = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+
+ private:
+  struct State {
+    PFN_vkQueueSubmit submit = nullptr;
+    PFN_vkQueueSubmit2KHR submit2 = nullptr;
+  };
+
+  static State& state() {
+    static State state;
+    return state;
+  }
+
+  static VkResult VKAPI_CALL submit(VkQueue queue,
+                                    uint32_t submitCount,
+                                    const VkSubmitInfo* submits,
+                                    VkFence fence) {
+    if (state().submit != nullptr) {
+      std::ignore = state().submit(queue, submitCount, submits, fence);
+    }
+    return kFailure;
+  }
+
+  static VkResult VKAPI_CALL submit2(VkQueue queue,
+                                     uint32_t submitCount,
+                                     const VkSubmitInfo2* submits,
+                                     VkFence fence) {
+    if (state().submit2 != nullptr) {
+      std::ignore = state().submit2(queue, submitCount, submits, fence);
+    }
+    return kFailure;
+  }
+
+  VulkanFunctionTable& table_;
+};
 } // namespace
 
 TEST_F(CommandBufferVulkanTest, UpdateBuffer) {
@@ -314,6 +385,82 @@ TEST_F(CommandBufferVulkanTest, GetNextSubmitHandle) {
   cmdQueue_->submit(*cmdBuf);
 }
 
+TEST_F(CommandBufferVulkanTest, AcceptedSubmitHandleFollowsTheSubmitAndSurvivesWaits) {
+  Result ret;
+  auto cmdBuf = cmdQueue_->createCommandBuffer({}, &ret);
+  ASSERT_TRUE(ret.isOk());
+  ASSERT_NE(cmdBuf, nullptr);
+
+  const auto* vulkanCmdBuf = static_cast<const vulkan::CommandBuffer*>(cmdBuf.get());
+  EXPECT_TRUE(vulkanCmdBuf->getAcceptedSubmitHandle().empty());
+
+  const SubmitHandle submitted = cmdQueue_->submit(*cmdBuf);
+  ASSERT_NE(submitted, 0u);
+  EXPECT_EQ(vulkanCmdBuf->getAcceptedSubmitHandle().handle(), submitted);
+
+  cmdBuf->waitUntilCompleted();
+  EXPECT_EQ(vulkanCmdBuf->getAcceptedSubmitHandle().handle(), submitted);
+  cmdBuf->waitUntilCompleted();
+  EXPECT_EQ(vulkanCmdBuf->getAcceptedSubmitHandle().handle(), submitted);
+}
+
+TEST_F(CommandBufferVulkanTest, AcceptedSubmitHandleSurvivesAWaitThatTimesOut) {
+  auto& ctx = static_cast<vulkan::Device&>(*iglDev_).getVulkanContext();
+  if (!ctx.features().has_VK_KHR_timeline_semaphore || !ctx.vf_.vkSignalSemaphoreKHR) {
+    GTEST_SKIP() << "Timeline semaphores are not supported";
+  }
+  Result ret;
+  auto cmdBuf = cmdQueue_->createCommandBuffer({}, &ret);
+  ASSERT_TRUE(ret.isOk());
+  ASSERT_NE(cmdBuf, nullptr);
+  const auto* vulkanCmdBuf = static_cast<const vulkan::CommandBuffer*>(cmdBuf.get());
+
+  // The submission waits for a timeline semaphore that only the host signals, so it cannot
+  // complete until then, and a bounded wait times out
+  const vulkan::VulkanSemaphore semaphore(ctx.vf_, ctx.getVkDevice(), 0, false, "Pending submit");
+  ASSERT_TRUE(ctx.immediate_->waitSemaphore(semaphore.getVkSemaphore(), 1));
+  const SubmitHandle submitted = cmdQueue_->submit(*cmdBuf);
+  ASSERT_NE(submitted, 0u);
+  const uint64_t fenceTimeout = ctx.config_.fenceTimeoutNanoseconds;
+  ctx.config_.fenceTimeoutNanoseconds = 10'000'000;
+  cmdBuf->waitUntilCompleted();
+  ctx.config_.fenceTimeoutNanoseconds = fenceTimeout;
+  EXPECT_EQ(vulkanCmdBuf->getAcceptedSubmitHandle().handle(), submitted);
+  // the handle identifies the submission; it is not evidence that it completed
+  const vulkan::VulkanImmediateCommands::SubmitHandle pending(submitted);
+  EXPECT_FALSE(ctx.immediate_->isReady(pending));
+
+  const VkSemaphoreSignalInfo signalInfo = {
+      .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SIGNAL_INFO,
+      .semaphore = semaphore.getVkSemaphore(),
+      .value = 1,
+  };
+  ASSERT_EQ(ctx.vf_.vkSignalSemaphoreKHR(ctx.getVkDevice(), &signalInfo), VK_SUCCESS);
+  EXPECT_EQ(ctx.immediate_->wait(pending), VK_SUCCESS);
+  EXPECT_EQ(vulkanCmdBuf->getAcceptedSubmitHandle().handle(), submitted);
+}
+
+TEST_F(CommandBufferVulkanTest, AFailedVulkanSubmitLeavesNoAcceptedSubmitHandle) {
+  auto& ctx = static_cast<vulkan::Device&>(*iglDev_).getVulkanContext();
+  Result ret;
+  auto cmdBuf = cmdQueue_->createCommandBuffer({}, &ret);
+  ASSERT_TRUE(ret.isOk());
+  ASSERT_NE(cmdBuf, nullptr);
+  const auto* vulkanCmdBuf = static_cast<const vulkan::CommandBuffer*>(cmdBuf.get());
+
+  SubmitHandle submitted = 0;
+  {
+    const QueueSubmitFailure failure(ctx);
+    submitted = cmdQueue_->submit(*cmdBuf);
+  }
+  // submit() still returns its handle; the accepted handle stays empty
+  ASSERT_NE(submitted, 0u);
+  EXPECT_TRUE(vulkanCmdBuf->getAcceptedSubmitHandle().empty());
+  // the real submission ran
+  EXPECT_EQ(ctx.immediate_->wait(vulkan::VulkanImmediateCommands::SubmitHandle(submitted)),
+            VK_SUCCESS);
+}
+
 TEST_F(CommandBufferVulkanTest, CreateRenderCommandEncoder) {
   Result ret;
 
@@ -373,6 +520,84 @@ TEST_F(CommandBufferVulkanTest, NestedDebugGroupLabels) {
   cmdQueue_->submit(*cmdBuf);
   cmdBuf->waitUntilCompleted();
 }
+
+#if IGL_PLATFORM_LINUX
+// A headless surface on Linux, for a swapchain whose image a command buffer presents
+class CommandBufferSwapchainVulkanTest : public CommandBufferVulkanTest {
+ public:
+  void SetUp() override {
+    setDebugBreakEnabled(false);
+    vulkan::VulkanContextConfig config = util::device::vulkan::getContextConfig();
+    config.headless = true;
+    iglDev_ = util::device::vulkan::createTestDevice(config);
+    ASSERT_NE(iglDev_, nullptr);
+    Result ret;
+    cmdQueue_ = iglDev_->createCommandQueue({}, &ret);
+    ASSERT_TRUE(ret.isOk()) << ret.message.c_str();
+    ASSERT_NE(cmdQueue_, nullptr);
+    ASSERT_TRUE(context().initSwapchain(kSwapchainSize, kSwapchainSize).isOk());
+  }
+
+ protected:
+  static constexpr uint32_t kSwapchainSize = 4;
+
+  [[nodiscard]] vulkan::VulkanContext& context() const {
+    return static_cast<vulkan::Device&>(*iglDev_).getVulkanContext();
+  }
+
+  // Presents the swapchain image from a command buffer whose submission finds the injected
+  // semaphores full: with the timeline semaphore the queue cannot signal it, without it the queue
+  // cannot wait for the swapchain's semaphore, and either way it discards the command buffer.
+  void expectNoAcceptedHandleForARefusedPresentation(bool useTimelineSemaphore) const {
+    vulkan::VulkanContext& ctx = context();
+    if (!useTimelineSemaphore) {
+      ctx.timelineSemaphore_.reset();
+    } else if (!ctx.timelineSemaphore_) {
+      GTEST_SKIP() << "Timeline semaphores are not supported";
+    }
+    Result ret;
+    const std::shared_ptr<ITexture> drawable =
+        iglDev_->getPlatformDevice<vulkan::PlatformDevice>()->createTextureFromNativeDrawable(&ret);
+    ASSERT_TRUE(ret.isOk()) << ret.message.c_str();
+    ASSERT_NE(drawable, nullptr);
+    const std::shared_ptr<ICommandBuffer> cmdBuf = cmdQueue_->createCommandBuffer({}, &ret);
+    ASSERT_TRUE(ret.isOk()) << ret.message.c_str();
+    ASSERT_NE(cmdBuf, nullptr);
+    const auto* vulkanCmdBuf = static_cast<const vulkan::CommandBuffer*>(cmdBuf.get());
+    const vulkan::VulkanImmediateCommands::SubmitHandle recording =
+        vulkanCmdBuf->getNextSubmitHandle();
+    cmdBuf->present(drawable);
+
+    // timeline semaphores to signal, binary ones to wait for
+    std::vector<std::unique_ptr<vulkan::VulkanSemaphore>> semaphores;
+    for (uint32_t i = 0; i != vulkan::VulkanImmediateCommands::kMaxInjectedSemaphores; ++i) {
+      semaphores.push_back(
+          useTimelineSemaphore
+              ? std::make_unique<vulkan::VulkanSemaphore>(
+                    ctx.vf_, ctx.getVkDevice(), uint64_t{0}, false, "Injected semaphore")
+              : std::make_unique<vulkan::VulkanSemaphore>(
+                    ctx.vf_, ctx.getVkDevice(), false, "Injected semaphore"));
+      ASSERT_EQ(semaphores.back()->initResult(), VK_SUCCESS);
+      ASSERT_NE(semaphores.back()->getVkSemaphore(), VK_NULL_HANDLE);
+      ASSERT_TRUE(useTimelineSemaphore
+                      ? ctx.immediate_->signalSemaphore(semaphores.back()->getVkSemaphore(), 1)
+                      : ctx.immediate_->waitSemaphore(semaphores.back()->getVkSemaphore(), 0));
+    }
+    EXPECT_EQ(cmdQueue_->submit(*cmdBuf), 0u);
+    EXPECT_TRUE(vulkanCmdBuf->getAcceptedSubmitHandle().empty());
+    // nothing was submitted
+    EXPECT_TRUE(ctx.immediate_->isReady(recording));
+  }
+};
+
+TEST_F(CommandBufferSwapchainVulkanTest, ASubmitRefusedForInjectedSemaphoresHasNoAcceptedHandle) {
+  expectNoAcceptedHandleForARefusedPresentation(true);
+}
+
+TEST_F(CommandBufferSwapchainVulkanTest, ADiscardedCommandBufferHasNoAcceptedSubmitHandle) {
+  expectNoAcceptedHandleForARefusedPresentation(false);
+}
+#endif // IGL_PLATFORM_LINUX
 
 } // namespace igl::tests
 
