@@ -10,6 +10,7 @@
 #include <IGLU/texture_loader/ktx1/Header.h>
 #include <IGLU/texture_loader/ktx1/TextureLoaderFactory.h>
 #include <algorithm>
+#include <cstddef>
 #include <cstring>
 #include <vector>
 #include <igl/opengl/util/TextureFormat.h>
@@ -42,6 +43,8 @@ constexpr uint32_t kOffsetBytesOfKeyValueData = 60u;
 constexpr uint32_t kOffsetImages = 64u;
 
 // NOLINTBEGIN(readability-identifier-naming)
+constexpr uint32_t GL_UNSIGNED_BYTE = 0x1401;
+constexpr uint32_t GL_RGBA = 0x1908;
 constexpr uint32_t GL_RGBA8 = 0x8058;
 constexpr uint32_t GL_COMPRESSED_RGBA_PVRTC_2BPPV1_IMG = 0x8C03;
 constexpr uint32_t GL_COMPRESSED_RGB8_ETC2 = 0x9274;
@@ -339,5 +342,37 @@ TEST_F(Ktx1TextureLoaderTest, MinimumValidHeader1x1Rgba8Succeeds) {
   auto loader = factory_.tryCreate(reader, &ret);
   EXPECT_NE(loader, nullptr);
   EXPECT_TRUE(ret.isOk()) << ret.message;
+}
+
+TEST_F(Ktx1TextureLoaderTest, CompressedFormatWithNonZeroGlFormatOrGlTypeFails) {
+  const uint32_t width = 64u;
+  const uint32_t height = 32u;
+  const uint32_t numMipLevels = 1u;
+  const uint32_t bytesOfKeyValueData = 0u;
+  // 16 x 8 blocks of 8 bytes.
+  const uint32_t imageSize = 1024u;
+  const auto loads = [&](uint32_t glFormat, uint32_t glType) {
+    auto buffer = getBuffer(kHeaderSize + imageSize + 4u * numMipLevels /* for imageSize */);
+    populateMinimalValidFile(buffer,
+                             GL_COMPRESSED_RGB8_ETC2,
+                             width,
+                             height,
+                             numMipLevels,
+                             bytesOfKeyValueData,
+                             imageSize);
+    put(buffer,
+        static_cast<uint32_t>(offsetof(iglu::textureloader::ktx1::Header, glFormat)),
+        glFormat);
+    put(buffer, static_cast<uint32_t>(offsetof(iglu::textureloader::ktx1::Header, glType)), glType);
+    Result ret;
+    auto maybeReader = getReader(buffer);
+    return maybeReader.has_value() && factory_.tryCreate(*maybeReader, &ret) != nullptr &&
+           ret.isOk();
+  };
+
+  EXPECT_TRUE(loads(0u, 0u));
+  EXPECT_FALSE(loads(GL_RGBA, GL_UNSIGNED_BYTE));
+  EXPECT_FALSE(loads(GL_RGBA, 0u));
+  EXPECT_FALSE(loads(0u, GL_UNSIGNED_BYTE));
 }
 } // namespace igl::tests::ktx1

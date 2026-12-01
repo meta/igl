@@ -34,17 +34,25 @@ bool TextureLoaderFactory::canCreateInternal(DataReader headerReader,
     return false;
   }
 
-  const Header* header = headerReader.as<Header>();
-  if (!header->tagIsValid()) {
+  const Header& header = *headerReader.as<Header>();
+  if (!header.tagIsValid()) {
     igl::Result::setResult(outResult, igl::Result::Code::InvalidOperation, "Incorrect identifier.");
     return false;
   }
 
-  if (igl::opengl::util::glTextureFormatToTextureFormat(
-          header->glInternalFormat, header->glFormat, header->glType) ==
-      igl::TextureFormat::Invalid) {
+  const igl::TextureFormat format = igl::opengl::util::glTextureFormatToTextureFormat(
+      header.glInternalFormat, header.glFormat, header.glType);
+  if (format == igl::TextureFormat::Invalid) {
     igl::Result::setResult(
         outResult, igl::Result::Code::InvalidOperation, "Unrecognized texture format.");
+    return false;
+  }
+
+  if (igl::TextureFormatProperties::fromTextureFormat(format).isCompressed() &&
+      (header.glFormat != 0 || header.glType != 0)) {
+    igl::Result::setResult(outResult,
+                           igl::Result::Code::InvalidOperation,
+                           "glFormat and glType must be 0 for a compressed format.");
     return false;
   }
 
