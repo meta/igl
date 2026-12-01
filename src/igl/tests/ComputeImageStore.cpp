@@ -253,6 +253,128 @@ void ComputeImageStoreTest::runImageStoreTest(TextureFormat format) {
                              "imageStore should produce correct orange after accounting for sRGB");
 }
 
+namespace {
+
+constexpr uint32_t kNumLayers = 2;
+constexpr uint32_t kOrangeRgba8 =
+    (static_cast<uint32_t>(kOrangeA) << 24) | (static_cast<uint32_t>(kOrangeB) << 16) |
+    (static_cast<uint32_t>(kOrangeG) << 8) | static_cast<uint32_t>(kOrangeR);
+
+// clang-format off
+
+//
+// Compute shaders that write a color (passed via buffer) to every pixel of layer 1 of a
+// 2D array storage image.
+//
+
+constexpr std::string_view kOglLayerImageStoreShader =
+  IGL_TO_STRING(VERSION(310 es)
+    precision highp float;
+    layout (local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+    layout (rgba8, binding = 0) writeonly uniform highp image2DArray destImage;
+    layout (std430, binding = 1) readonly buffer colorBuf {
+      vec4 color;
+    };
+
+    void main() {
+      imageStore(destImage, ivec3(ivec2(gl_GlobalInvocationID.xy), 1), color);
+    });
+
+constexpr std::string_view kVulkanLayerImageStoreShader =
+  IGL_TO_STRING(
+    layout (local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+    layout (rgba8, binding = 0, set = 2) writeonly uniform image2DArray destImage;
+    layout (std430, binding = 1, set = 1) readonly buffer colorBuf {
+      vec4 color;
+    };
+
+    void main() {
+      imageStore(destImage, ivec3(ivec2(gl_GlobalInvocationID.xy), 1), color);
+    });
+
+// clang-format on
+
+} // namespace
+
+TEST_F(ComputeImageStoreTest, ImageStoreToLayerOneOfAnArrayTexture) {
+  std::string source;
+  std::string_view entryName;
+  if (iglDev_->getBackendType() == BackendType::OpenGL) {
+    source = kOglLayerImageStoreShader;
+    entryName = kImageStoreFunc;
+  } else if (iglDev_->getBackendType() == BackendType::Vulkan) {
+    source = kVulkanLayerImageStoreShader;
+    entryName = "main";
+  }
+  const bool hasStorage = (iglDev_->getTextureFormatCapabilities(TextureFormat::RGBA_UNorm8) &
+                           ICapabilities::TextureFormatCapabilityBits::Storage) != 0;
+  if (source.empty() || !iglDev_->hasFeature(DeviceFeatures::Compute) || !hasStorage) {
+    // @fb-only
+    GTEST_SKIP() << "Needs an OpenGL or Vulkan device with compute and RGBA_UNorm8 storage images";
+  }
+
+  Result ret;
+  auto texture =
+      iglDev_->createTexture(TextureDesc::new2DArray(TextureFormat::RGBA_UNorm8,
+                                                     kTexWidth,
+                                                     kTexHeight,
+                                                     kNumLayers,
+                                                     TextureDesc::TextureUsageBits::Storage |
+                                                         TextureDesc::TextureUsageBits::Attachment),
+                             &ret);
+  ASSERT_TRUE(ret.isOk()) << ret.message.c_str();
+  ASSERT_NE(texture, nullptr);
+
+  const float colorData[4] = {
+      kOrangeR / 255.0f, kOrangeG / 255.0f, kOrangeB / 255.0f, kOrangeA / 255.0f};
+  const BufferDesc colorBufDesc{
+      .type = BufferDesc::BufferTypeBits::Storage,
+      .data = colorData,
+      .length = sizeof(colorData),
+      .storageStride = sizeof(colorData),
+  };
+  auto colorBuffer = iglDev_->createBuffer(colorBufDesc, &ret);
+  ASSERT_TRUE(ret.isOk()) << ret.message.c_str();
+  ASSERT_NE(colorBuffer, nullptr);
+
+  auto computeStages = ShaderStagesCreator::fromModuleStringInput(
+      *iglDev_, source.data(), std::string(entryName), "", &ret);
+  ASSERT_TRUE(ret.isOk()) << ret.message.c_str();
+  ASSERT_NE(computeStages, nullptr);
+
+  const ComputePipelineDesc computeDesc{
+      .buffersMap = {{kColorBufIndex, IGL_NAMEHANDLE(kColorBufName)}},
+      .shaderStages = std::move(computeStages),
+  };
+  auto computePipeline = iglDev_->createComputePipeline(computeDesc, &ret);
+  ASSERT_TRUE(ret.isOk()) << ret.message.c_str();
+  ASSERT_NE(computePipeline, nullptr);
+
+  auto cmdBuffer = cmdQueue_->createCommandBuffer({}, &ret);
+  ASSERT_TRUE(ret.isOk()) << ret.message.c_str();
+  ASSERT_NE(cmdBuffer, nullptr);
+  auto computeEncoder = cmdBuffer->createComputeCommandEncoder();
+  ASSERT_NE(computeEncoder, nullptr);
+  computeEncoder->bindComputePipelineState(computePipeline);
+  computeEncoder->bindImageTexture(0, texture.get(), TextureFormat::RGBA_UNorm8);
+  computeEncoder->bindBuffer(kColorBufIndex, colorBuffer.get());
+  computeEncoder->dispatchThreadGroups(
+      Dimensions(kTexWidth, kTexHeight, 1), Dimensions(1, 1, 1), {});
+  computeEncoder->endEncoding();
+  cmdQueue_->submit(*cmdBuffer);
+  cmdBuffer->waitUntilCompleted();
+
+  std::array<uint32_t, kTexWidth * kTexHeight> expectedData{};
+  expectedData.fill(kOrangeRgba8);
+  util::validateTextureRange(*iglDev_,
+                             *cmdQueue_,
+                             texture,
+                             false,
+                             texture->getLayerRange(1),
+                             expectedData.data(),
+                             "Layer 1 after an image store to layer 1");
+}
+
 TEST_F(ComputeImageStoreTest, ImageStoreRGBA) {
   runImageStoreTest(TextureFormat::RGBA_UNorm8);
 }

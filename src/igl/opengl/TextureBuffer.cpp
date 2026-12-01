@@ -86,7 +86,7 @@ void TextureBuffer::bindImage(size_t unit) {
   getContext().bindImageTexture(static_cast<GLuint>(unit),
                                 getId(),
                                 0,
-                                getTarget() == GL_TEXTURE_2D ? GL_TRUE : GL_FALSE,
+                                getTarget() == GL_TEXTURE_2D ? GL_FALSE : GL_TRUE,
                                 0,
                                 GL_READ_WRITE,
                                 glInternalFormat_);
