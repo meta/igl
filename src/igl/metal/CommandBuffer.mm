@@ -9,7 +9,8 @@
 
 #import <Foundation/NSRange.h>
 #import <Foundation/NSString.h>
-#import <Metal/Metal.h>
+#import <Metal/MTLBlitCommandEncoder.h>
+#import <Metal/MTLCommandBuffer.h>
 #include <igl/Framebuffer.h>
 #include <igl/Macros.h>
 #include <igl/RenderPass.h>
