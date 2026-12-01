@@ -267,7 +267,7 @@ Result TextureBuffer::upload2D(GLenum target,
                                                                                   // mipmaps
                                         data);
     } else {
-      getContext().compressedTexSubImage2D(getTarget(),
+      getContext().compressedTexSubImage2D(target,
                                            static_cast<GLint>(range.mipLevel),
                                            static_cast<GLint>(range.x),
                                            static_cast<GLint>(range.y),
