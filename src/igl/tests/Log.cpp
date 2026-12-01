@@ -7,9 +7,13 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
+#include <cstring>
+#include <future>
 #include <random>
 #include <string>
 #include <thread>
+#include <utility>
 #include <igl/Core.h>
 
 namespace igl::tests {
@@ -41,6 +45,31 @@ int callLogV(IGLLogLevel logLevel, const char* IGL_RESTRICT format, ...) {
   const int result = IGLLogV(logLevel, format, ap);
   va_end(ap);
   return result;
+}
+
+constexpr const char* kOuterLogOnceFormat = "igl-log-once-handler-marker-outer %u";
+constexpr const char* kInnerLogOnceFormat = "igl-log-once-handler-marker-inner %u";
+// IGLLogOnce() logs a message once per process, so each run of the test logs its own messages.
+unsigned int logOnceTestRun = 0;
+std::thread* innerLogOnceThread = nullptr;
+bool innerLogOnceReturnedInTime = false;
+
+// For the outer message, logs the inner message once from another thread and waits for that call
+// to return, as a handler that hands its messages to a logging thread does. The thread goes into
+// innerLogOnceThread.
+int logOnceFromAnotherThreadHandler(IGLLogLevel /*logLevel*/,
+                                    const char* IGL_RESTRICT format,
+                                    va_list /*ap*/) {
+  if (innerLogOnceThread == nullptr || std::strcmp(format, kOuterLogOnceFormat) != 0) {
+    return 0;
+  }
+  std::packaged_task<void()> logInner(
+      [run = logOnceTestRun]() { IGLLogOnce(IGLLogInfo, kInnerLogOnceFormat, run); });
+  std::future<void> innerReturned = logInner.get_future();
+  *innerLogOnceThread = std::thread(std::move(logInner));
+  innerLogOnceReturnedInTime =
+      innerReturned.wait_for(std::chrono::seconds(10)) == std::future_status::ready;
+  return 0;
 }
 } // namespace
 
@@ -134,6 +163,26 @@ TEST(LogTest, LogOnceRaceCondition) {
   t2.join();
   t3.join();
   t4.join();
+}
+
+TEST(LogTest, LogOnceHandlerCanWaitForALogOnceOnAnotherThread) {
+  ++logOnceTestRun;
+  innerLogOnceReturnedInTime = false;
+  const auto originalHandler = IGLLogGetHandler();
+  std::thread innerThread;
+  innerLogOnceThread = &innerThread;
+  IGLLogSetHandler(logOnceFromAnotherThreadHandler);
+
+  IGLLogOnce(IGLLogInfo, kOuterLogOnceFormat, logOnceTestRun);
+  const bool handlerRan = innerThread.joinable();
+  if (handlerRan) {
+    innerThread.join();
+  }
+
+  IGLLogSetHandler(originalHandler);
+  innerLogOnceThread = nullptr;
+  EXPECT_TRUE(handlerRan);
+  EXPECT_TRUE(innerLogOnceReturnedInTime);
 }
 
 } // namespace igl::tests

@@ -69,12 +69,14 @@ IGL_API int IGLLogOnce(IGLLogLevel logLevel, const char* IGL_RESTRICT format, ..
   va_end(ap);
 
   const std::string msg(buffer);
+  bool isFirstLog = false;
   {
     const std::lock_guard<std::mutex> guard(sLoggedMessagesMutex);
-    if (sLoggedMessages.count(msg) == 0) {
-      result = IGLLogV(logLevel, format, apCopy);
-      sLoggedMessages.insert(msg);
-    }
+    isFirstLog = sLoggedMessages.insert(msg).second;
+  }
+  // The handler runs without the lock held: it may log, or wait for another thread that logs.
+  if (isFirstLog) {
+    result = IGLLogV(logLevel, format, apCopy);
   }
   va_end(apCopy);
 
