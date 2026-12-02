@@ -28,6 +28,13 @@
 #include <mutex>
 #endif
 
+// Older NDK sysroots lack AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420 (0x23, NDK r21). Newer ones declare
+// it as an enumerator, so this fallback must follow <android/hardware_buffer.h>.
+#if !defined(AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420)
+// NOLINTNEXTLINE(readability-identifier-naming) - macro name must match the NDK enumerator
+#define AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420 0x23
+#endif
+
 namespace igl::vulkan::android {
 
 namespace {
@@ -47,21 +54,39 @@ uint32_t ivkGetMemoryTypeIndex(const VkPhysicalDeviceMemoryProperties& memProps,
   return 0;
 }
 
+// VK_KHR_driver_properties gives a narrow gate; zeroed pre-1.2 properties skip the workaround.
+bool needsLegacyQualcommCbCrSwap(const VkPhysicalDeviceDriverPropertiesKHR& driverProps,
+                                 uint32_t ahbFormat) {
+  const bool isQualcommDriver = driverProps.driverID == VK_DRIVER_ID_QUALCOMM_PROPRIETARY;
+  const bool isLegacyConformance =
+      driverProps.conformanceVersion.major < 1 ||
+      (driverProps.conformanceVersion.major == 1 && driverProps.conformanceVersion.minor < 3);
+  return isQualcommDriver && isLegacyConformance &&
+         ahbFormat == AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420;
+}
+
 #if IGL_LOGGING_ENABLED
-// Emits a one-time debug snapshot of the first imported AHB's Vulkan format and driver
-// properties. The std::call_once guard is owned here rather than on the texture-creation path,
-// so callers add a single line and the diagnostics never re-run per import.
-void logFirstAhbImportDiagnostics(const VkAndroidHardwareBufferFormatPropertiesANDROID& formatProps,
-                                  const VkPhysicalDeviceDriverPropertiesKHR& driverProps) {
+// Emits a one-time debug snapshot of the first imported AHB's format and usage, its Vulkan format,
+// the driver properties and whether the legacy Qualcomm Cb/Cr swap applies. The std::call_once
+// guard is owned here rather than on the texture-creation path, so callers add a single line and
+// the diagnostics never re-run per import.
+void logFirstAhbImportDiagnostics(const AHardwareBuffer_Desc& hwbDesc,
+                                  const VkAndroidHardwareBufferFormatPropertiesANDROID& formatProps,
+                                  const VkPhysicalDeviceDriverPropertiesKHR& driverProps,
+                                  bool swapCbCr) {
   static std::once_flag once;
-  std::call_once(once, [&formatProps, &driverProps]() {
+  std::call_once(once, [&hwbDesc, &formatProps, &driverProps, swapCbCr]() {
     const VkComponentMapping& components = formatProps.samplerYcbcrConversionComponents;
     IGL_LOG_DEBUG(
         "[vulkan][ahb][first_frame] Vulkan AHB import\n"
+        "  ahbFormat=0x%x ahbUsage=0x%llx cbcrSwap=%s\n"
         "  format=%s (%d) externalFormat=0x%llx formatFeatures=0x%x chromaFilter=%s\n"
         "  components r=%s g=%s b=%s a=%s\n"
         "  ycbcrModel=%s ycbcrRange=%s\n"
         "  driverID=%s (%d) conformance=%u.%u.%u.%u\n",
+        static_cast<unsigned>(hwbDesc.format),
+        static_cast<unsigned long long>(hwbDesc.usage),
+        swapCbCr ? "yes" : "no",
         vkFormatToString(formatProps.format),
         static_cast<int>(formatProps.format),
         static_cast<unsigned long long>(formatProps.externalFormat),
@@ -185,8 +210,12 @@ Result NativeHWTextureBuffer::createTextureInternal(AHardwareBuffer* hwBuffer) {
 
   VK_ASSERT(ctx.vf_.vkGetAndroidHardwareBufferPropertiesANDROID(device, hwBuffer, &ahbProps));
 
+  const VkPhysicalDeviceDriverPropertiesKHR& driverProps =
+      ctx.getVkPhysicalDeviceDriverProperties();
+  const bool swapCbCr = needsLegacyQualcommCbCrSwap(driverProps, hwbDesc.format);
+
 #if IGL_LOGGING_ENABLED
-  logFirstAhbImportDiagnostics(ahbFormatProps, ctx.getVkPhysicalDeviceDriverProperties());
+  logFirstAhbImportDiagnostics(hwbDesc, ahbFormatProps, driverProps, swapCbCr);
 #endif
 
   // Some drivers map a camera buffer to a concrete multi-planar VkFormat (for example
@@ -363,17 +392,10 @@ Result NativeHWTextureBuffer::createTextureInternal(AHardwareBuffer* hwBuffer) {
 
   if (ahbFormatProps.format == VK_FORMAT_UNDEFINED && externalFormat.externalFormat) {
     viewInfo.pNext = &conversionInfo;
-    // Use the driver-reported raw-plane swizzle, with a legacy Qualcomm-Adreno correction for
-    // Camera2 YUV_420_888 streams whose reported IDENTITY mapping still swaps Cb/Cr.
-    // VK_KHR_driver_properties gives a narrow gate; zeroed pre-1.2 properties skip the workaround.
+    // Use the driver-reported raw-plane swizzle, except for YUV_420_888 (Y8Cb8Cr8_420) buffers on
+    // legacy Qualcomm-Adreno drivers, whose reported IDENTITY mapping still swaps Cb/Cr.
     VkComponentMapping components = ahbFormatProps.samplerYcbcrConversionComponents;
-    const VkPhysicalDeviceDriverPropertiesKHR& driverProps =
-        ctx.getVkPhysicalDeviceDriverProperties();
-    const bool isQualcommDriver = driverProps.driverID == VK_DRIVER_ID_QUALCOMM_PROPRIETARY;
-    const bool isLegacyConformance =
-        driverProps.conformanceVersion.major < 1 ||
-        (driverProps.conformanceVersion.major == 1 && driverProps.conformanceVersion.minor < 3);
-    if (isQualcommDriver && isLegacyConformance) {
+    if (swapCbCr) {
       components.r = VK_COMPONENT_SWIZZLE_B;
       components.b = VK_COMPONENT_SWIZZLE_R;
     }
