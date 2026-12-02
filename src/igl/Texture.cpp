@@ -398,6 +398,25 @@ TextureFormatProperties TextureFormatProperties::fromTextureFormat(TextureFormat
   IGL_UNREACHABLE_RETURN(TextureFormatProperties{})
 }
 
+namespace {
+
+// Size arithmetic that returns the largest size_t instead of wrapping around.
+constexpr size_t kMaxSize = std::numeric_limits<size_t>::max();
+
+constexpr size_t multiplySaturated(size_t a, size_t b) noexcept {
+  return a != 0 && b > kMaxSize / a ? kMaxSize : a * b;
+}
+
+constexpr size_t addSaturated(size_t a, size_t b) noexcept {
+  return b > kMaxSize - a ? kMaxSize : a + b;
+}
+
+constexpr size_t numBlocks(uint32_t texels, uint8_t blockSize, uint8_t minBlocks) noexcept {
+  return std::max<size_t>(texels / blockSize + (texels % blockSize != 0 ? 1 : 0), minBlocks);
+}
+
+} // namespace
+
 // NOLINTNEXTLINE(misc-no-recursion)
 uint32_t TextureFormatProperties::getRows(TextureRangeDesc range) const noexcept {
   IGL_PROFILER_FUNCTION();
@@ -459,17 +478,18 @@ size_t TextureFormatProperties::getBytesPerLayer(TextureRangeDesc range,
     return 0;
   }
   if (isCompressed()) {
-    const uint32_t widthInBlocks =
-        std::max((texWidth + blockWidth - 1) / blockWidth, static_cast<uint32_t>(minBlocksX));
-    const uint32_t heightInBlocks =
-        std::max((texHeight + blockHeight - 1) / blockHeight, static_cast<uint32_t>(minBlocksY));
-    const uint32_t depthInBlocks =
-        std::max((texDepth + blockDepth - 1) / blockDepth, static_cast<uint32_t>(minBlocksZ));
-    const uint32_t widthBytes = std::max(bytesPerRow, widthInBlocks * bytesPerBlock);
-    return texFaces * widthBytes * heightInBlocks * depthInBlocks;
+    const size_t widthInBlocks = numBlocks(texWidth, blockWidth, minBlocksX);
+    const size_t heightInBlocks = numBlocks(texHeight, blockHeight, minBlocksY);
+    const size_t depthInBlocks = numBlocks(texDepth, blockDepth, minBlocksZ);
+    const size_t widthBytes =
+        std::max<size_t>(bytesPerRow, multiplySaturated(widthInBlocks, bytesPerBlock));
+    return multiplySaturated(
+        multiplySaturated(multiplySaturated(texFaces, widthBytes), heightInBlocks), depthInBlocks);
   } else {
-    const uint32_t widthBytes = std::max(bytesPerRow, texWidth * bytesPerBlock);
-    return texFaces * widthBytes * texHeight * texDepth;
+    const size_t widthBytes =
+        std::max<size_t>(bytesPerRow, multiplySaturated(texWidth, bytesPerBlock));
+    return multiplySaturated(multiplySaturated(multiplySaturated(texFaces, widthBytes), texHeight),
+                             texDepth);
   }
 }
 
@@ -484,9 +504,9 @@ size_t TextureFormatProperties::getBytesPerRange(TextureRangeDesc range,
 
   size_t bytes = 0;
   for (size_t i = 0; i < range.numMipLevels; ++i) {
-    bytes +=
-        getBytesPerLayer(range.atMipLevel(static_cast<uint32_t>(range.mipLevel + i)), bytesPerRow) *
-        range.numLayers;
+    const size_t layerBytes =
+        getBytesPerLayer(range.atMipLevel(static_cast<uint32_t>(range.mipLevel + i)), bytesPerRow);
+    bytes = addSaturated(bytes, multiplySaturated(layerBytes, range.numLayers));
   }
 
   return bytes;

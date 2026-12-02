@@ -351,7 +351,8 @@ struct TextureFormatProperties {
    * @remark texWidth, texHeight and texDepth should be the actual dimensions of the range to
    * calculate for. For subranges and mip levels other than 0, this should be the dimensions of the
    * subrange and/or mip level, which may be be less than the full texture dimensions.
-   * @return Calculated total size in bytes of a layer of texture data for the texture format.
+   * @return Calculated total size in bytes of a layer of texture data for the texture format, or
+   * std::numeric_limits<size_t>::max() if the size does not fit in size_t.
    */
   [[nodiscard]] size_t getBytesPerLayer(uint32_t texWidth,
                                         uint32_t texHeight,
@@ -368,7 +369,8 @@ struct TextureFormatProperties {
    * @remark range.width, range.height, and range.depth should be the actual dimensions of the range
    * to calculate for. For subranges and mip levels other than 0, these should be the dimensions of
    * the subrange and/or mip level, which may be be less than the full texture dimensions.
-   * @return Calculated total size in bytes of a layer of texture data for the texture format.
+   * @return Calculated total size in bytes of a layer of texture data for the texture format, or
+   * std::numeric_limits<size_t>::max() if the size does not fit in size_t.
    */
   [[nodiscard]] size_t getBytesPerLayer(TextureRangeDesc range,
                                         uint32_t bytesPerRow = 0) const noexcept;
@@ -383,7 +385,8 @@ struct TextureFormatProperties {
    * @remark range can include more than one layer. range can also include more than one mip level.
    * When range includes more than one mip level, dimensions  are divided by two for each subsequent
    * mip level.
-   * @return Calculated total size in bytes of a the range of texture data for the texture format.
+   * @return Calculated total size in bytes of a the range of texture data for the texture format,
+   * or std::numeric_limits<size_t>::max() if the size does not fit in size_t.
    */
   [[nodiscard]] size_t getBytesPerRange(TextureRangeDesc range,
                                         uint32_t bytesPerRow = 0) const noexcept;

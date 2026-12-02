@@ -11,7 +11,10 @@
 #include "data/VertexIndexData.h"
 #include "util/Common.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <string>
 #include <igl/CommandBuffer.h>
 #include <igl/Framebuffer.h>
@@ -345,6 +348,36 @@ TEST(TextureFormatProperties, getBytesPerRange) {
     EXPECT_EQ(props.getBytesPerRange(cubeRange), bytes * 6);
     EXPECT_EQ(props.getBytesPerRange(cubeFaceRange), bytes);
   }
+}
+
+TEST(TextureFormatProperties, getBytesPerLayerWideRow) {
+  // A size that does not fit in size_t is reported as the largest size_t.
+  const auto expectedSize = [](uint64_t bytes) {
+    return static_cast<size_t>(std::min<uint64_t>(bytes, std::numeric_limits<size_t>::max()));
+  };
+  constexpr uint32_t kWidth = 0x80000000u;
+  {
+    const auto props = TextureFormatProperties::fromTextureFormat(TextureFormat::RGBA_UNorm8);
+    // 2^31 pixels x 4 bytes in one row.
+    EXPECT_EQ(props.getBytesPerLayer(kWidth, 1, 1), expectedSize(uint64_t{kWidth} * 4));
+    EXPECT_EQ(props.getBytesPerLayer(256, 256, 1), 256 * 256 * 4);
+  }
+  {
+    const auto props = TextureFormatProperties::fromTextureFormat(TextureFormat::RG_EAC_SNorm);
+    // 2^29 blocks x 16 bytes in one row of blocks.
+    EXPECT_EQ(props.getBytesPerLayer(kWidth, 1, 1), expectedSize(uint64_t{kWidth} / 4 * 16));
+    EXPECT_EQ(props.getBytesPerLayer(256, 256, 1), (256 / 4) * (256 / 4) * 16);
+  }
+}
+
+TEST(TextureFormatProperties, getBytesPerLayerAndRangeSaturate) {
+  const auto props = TextureFormatProperties::fromTextureFormat(TextureFormat::RGBA_UNorm8);
+  constexpr size_t kMaxSize = std::numeric_limits<size_t>::max();
+  // 2^31 x 2^31 pixels x 4 bytes is 2^64 bytes.
+  EXPECT_EQ(props.getBytesPerLayer(0x80000000u, 0x80000000u, 1), kMaxSize);
+  // 2^33 bytes per layer x 2^31 layers is also 2^64 bytes.
+  const auto range = TextureRangeDesc::new2D(0, 0, 0x80000000u, 1).withNumLayers(0x80000000u);
+  EXPECT_EQ(props.getBytesPerRange(range), kMaxSize);
 }
 
 TEST(TextureFormatProperties, getNumMipLevels) {
