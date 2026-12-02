@@ -667,6 +667,17 @@ Result ITexture::validateRange(const TextureRangeDesc& range) const noexcept {
       return Result{Result::Code::ArgumentOutOfRange,
                     "range exceeds the dimensions of a mip level"};
     }
+    if (properties_.isCompressed() &&
+        (mipRange.x % properties_.blockWidth != 0 || mipRange.y % properties_.blockHeight != 0 ||
+         mipRange.z % properties_.blockDepth != 0 ||
+         (mipRange.width % properties_.blockWidth != 0 &&
+          mipRange.x + mipRange.width != mipWidth) ||
+         (mipRange.height % properties_.blockHeight != 0 &&
+          mipRange.y + mipRange.height != mipHeight) ||
+         (mipRange.depth % properties_.blockDepth != 0 &&
+          mipRange.z + mipRange.depth != mipDepth))) {
+      return Result{Result::Code::ArgumentInvalid, "range must cover whole texture blocks"};
+    }
   }
 
   return Result{};
