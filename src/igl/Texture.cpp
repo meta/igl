@@ -653,6 +653,22 @@ Result ITexture::validateRange(const TextureRangeDesc& range) const noexcept {
     return Result{Result::Code::ArgumentOutOfRange, "range dimensions exceed texture dimensions"};
   }
 
+  // A range that fits its first mip level can end past the edge of a smaller one: atMipLevel()
+  // halves the origin and the size, and keeps the size at least 1.
+  for (uint32_t mipLevel = range.mipLevel; mipLevel < range.mipLevel + range.numMipLevels;
+       ++mipLevel) {
+    const TextureRangeDesc mipRange = range.atMipLevel(mipLevel);
+    const uint32_t mipWidth = std::max(dimensions.width >> mipLevel, 1u);
+    const uint32_t mipHeight = std::max(dimensions.height >> mipLevel, 1u);
+    const uint32_t mipDepth = std::max(dimensions.depth >> mipLevel, 1u);
+    if (mipRange.width > mipWidth || mipRange.height > mipHeight || mipRange.depth > mipDepth ||
+        mipRange.x > mipWidth - mipRange.width || mipRange.y > mipHeight - mipRange.height ||
+        mipRange.z > mipDepth - mipRange.depth) {
+      return Result{Result::Code::ArgumentOutOfRange,
+                    "range exceeds the dimensions of a mip level"};
+    }
+  }
+
   return Result{};
 }
 

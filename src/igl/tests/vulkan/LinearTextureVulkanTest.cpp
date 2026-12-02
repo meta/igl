@@ -580,10 +580,10 @@ TEST_F(LinearTextureVulkanTest, UploadOfARegionReadsSourceRowsAtBytesPerRow) {
   EXPECT_EQ(readBack(*texture, 0, 0), expected);
 }
 
-// A row that would end past the mapped memory is refused. At level 1 of this chain the range starts
-// at x = 16 of a 16-texel-wide level, so each of its rows lands one row further on and the last one
-// runs past the end of the image's memory. Only the rows before it may have changed. One column to
-// the left the same range fits.
+// A range that fits level 0 but runs past the edge of level 1 is refused, and nothing is written.
+// At level 1 of this chain the range starts at x = 16 of a 16-texel-wide level, so written at that
+// level's layout its last row would run past the end of the image's memory. One column to the left
+// the same range fits.
 TEST_F(LinearTextureVulkanTest, UploadPastTheMappedMemoryIsRefused) {
   TextureDesc desc =
       TextureDesc::new2D(TextureFormat::RGBA_UNorm8, 33, 8, TextureDesc::TextureUsageBits::Sampled);
@@ -616,23 +616,8 @@ TEST_F(LinearTextureVulkanTest, UploadPastTheMappedMemoryIsRefused) {
   const auto column = makeBytes(8 * 4 + 4 * 4, 90);
   Result ret = texture->upload(TextureRangeDesc::new2D(32, 0, 1, 8, 0, 2), column.data());
   EXPECT_EQ(ret.code, Result::Code::ArgumentOutOfRange) << ret.message;
-  EXPECT_EQ(ret.message, kOutsideTheMemory);
-  // Level 0's column 32 and the first three rows of level 1, which land on texels (0, 1) to (0, 3),
-  // come before the refused row.
-  std::vector<std::pair<size_t, std::vector<uint8_t>>> level0Rows;
-  level0Rows.reserve(8);
-  for (size_t y = 0; y < 8; ++y) {
-    level0Rows.emplace_back((y * 33 + 32) * 4, slice(column, y * 4, 4));
-  }
-  expectUnchangedExceptRowsBeforeTheRefusal(
-      readBack(*texture, 0, 0), slice(before, 0, kLevel0Bytes), level0Rows);
-  std::vector<std::pair<size_t, std::vector<uint8_t>>> level1Rows;
-  level1Rows.reserve(3);
-  for (size_t y = 0; y < 3; ++y) {
-    level1Rows.emplace_back((y + 1) * 16 * 4, slice(column, 32 + y * 4, 4));
-  }
-  expectUnchangedExceptRowsBeforeTheRefusal(
-      readBack(*texture, 1, 0), slice(before, kLevel0Bytes, kLevel1Bytes), level1Rows);
+  EXPECT_EQ(readBack(*texture, 0, 0), slice(before, 0, kLevel0Bytes));
+  EXPECT_EQ(readBack(*texture, 1, 0), slice(before, kLevel0Bytes, kLevel1Bytes));
 
   ret = texture->upload(TextureRangeDesc::new2D(31, 0, 1, 8, 0, 2), column.data());
   ASSERT_TRUE(ret.isOk()) << ret.message;
@@ -648,9 +633,9 @@ TEST_F(LinearTextureVulkanTest, UploadPastTheMappedMemoryIsRefused) {
   }
 }
 
-// A row that starts past the end of the image's memory is refused too. At level 1 (2 x 1 x 2) of
-// this chain the range is at y = 1 and z = 2, beyond the last slice. Only the row written at level
-// 0 changes.
+// A range whose level 1 starts past the end of the image's memory is refused too, and nothing is
+// written. At level 1 (2 x 1 x 2) of this chain the range is at y = 1 and z = 2, beyond the last
+// row and the last slice.
 TEST_F(LinearTextureVulkanTest, UploadStartingPastTheMappedMemoryIsRefused) {
   TextureDesc desc = TextureDesc::new3D(
       TextureFormat::RGBA_UNorm8, 5, 3, 5, TextureDesc::TextureUsageBits::Sampled);
@@ -682,12 +667,7 @@ TEST_F(LinearTextureVulkanTest, UploadStartingPastTheMappedMemoryIsRefused) {
   const auto row = makeBytes(2 * 4 + 4, 95);
   const Result ret = texture->upload(TextureRangeDesc::new3D(0, 2, 4, 2, 1, 1, 0, 2), row.data());
   EXPECT_EQ(ret.code, Result::Code::ArgumentOutOfRange) << ret.message;
-  EXPECT_EQ(ret.message, kOutsideTheMemory);
-  // Level 0's texels (0, 2, 4) and (1, 2, 4) come before the refused row.
-  constexpr size_t kRowStart = ((4 * 3 + 2) * 5) * 4;
-  expectUnchangedExceptRowsBeforeTheRefusal(readBack(*texture, 0, 0),
-                                            slice(before, 0, kLevel0Bytes),
-                                            {{kRowStart, slice(row, 0, 2 * 4)}});
+  EXPECT_EQ(readBack(*texture, 0, 0), slice(before, 0, kLevel0Bytes));
   EXPECT_EQ(readBack(*texture, 1, 0), slice(before, kLevel0Bytes, kLevel1Bytes));
 }
 
