@@ -108,7 +108,7 @@
     "source": {
         "type": "git",
         "url": "https://github.com/ocornut/imgui.git",
-        "revision": "v1.92.5"
+        "revision": "v1.92.7"
     }
 },
 {
