@@ -40,6 +40,7 @@ class RenderCommandEncoder final : public IRenderCommandEncoder, public WithCont
   void beginEncoding(const RenderPassDesc& renderPass,
                      const std::shared_ptr<IFramebuffer>& framebuffer,
                      Result* outResult);
+  void resolveAdditionalColorAttachments(int width, int height, Result& outResult);
 
  public:
   void endEncoding() override;
