@@ -202,6 +202,20 @@ std::optional<size_t> findRendererIndex(std::optional<BackendVersion> backendVer
 
   return {};
 }
+
+ANativeWindow* IGL_NULLABLE nativeWindowFromSurface(JNIEnv* env, jobject surface) {
+  return surface != nullptr ? ANativeWindow_fromSurface(env, surface) : nullptr;
+}
+
+// A reused Vulkan renderer must be rebuilt when the requested color space changed, or when HDR was
+// requested and the display could support it but the renderer did not end up on an HDR display.
+bool needsRendererRecreation(const TinyRenderer& renderer,
+                             ColorSpace swapchainColorSpace,
+                             bool hdrRequested) {
+  return renderer.requestedSwapchainColorSpace() != swapchainColorSpace ||
+         (hdrRequested && renderer.hdrDisplayUnsupportedReason() == nullptr &&
+          !renderer.isHdrDisplay());
+}
 } // namespace
 
 extern "C" {
@@ -566,7 +580,7 @@ Java_com_facebook_igl_shell_SampleLib_init(JNIEnv* env,
     }
 
     renderer->init(AAssetManager_fromJava(env, javaAssetManager),
-                   surface ? ANativeWindow_fromSurface(env, surface) : nullptr,
+                   nativeWindowFromSurface(env, surface),
                    *factory,
                    *backendVersion,
                    swapchainColorTextureFormat,
@@ -590,8 +604,7 @@ Java_com_facebook_igl_shell_SampleLib_init(JNIEnv* env,
     // live for the process, so a reused init() arrives holding the window of the Surface that
     // was destroyed on the way here; installing against that one asks a dead window for the
     // panel's best mode and leaves every later request pointed at it.
-    renderers[*rendererIndex]->adoptNativeWindow(
-        surface != nullptr ? ANativeWindow_fromSurface(env, surface) : nullptr);
+    renderers[*rendererIndex]->adoptNativeWindow(nativeWindowFromSurface(env, surface));
 
     // A reused renderer gets this call's reading too. Dropping it would pin the renderer to
     // whatever the display reported the first time — including a zero, which disables the
@@ -602,11 +615,8 @@ Java_com_facebook_igl_shell_SampleLib_init(JNIEnv* env,
                                                static_cast<float>(jdisplayMaxRefreshRateHz));
     if (backendVersion && backendVersion->flavor == BackendFlavor::Vulkan) {
       IGL_LOG_INFO("init: Updating backend renderer: %s\n", toString(backendVersion).c_str());
-      renderers[*rendererIndex]->recreateSwapchain(
-          surface != nullptr ? ANativeWindow_fromSurface(env, surface) : nullptr, true);
-      if (renderers[*rendererIndex]->requestedSwapchainColorSpace() != swapchainColorSpace ||
-          (hdrRequested && renderers[*rendererIndex]->hdrDisplayUnsupportedReason() == nullptr &&
-           !renderers[*rendererIndex]->isHdrDisplay())) {
+      renderers[*rendererIndex]->recreateSwapchain(nativeWindowFromSurface(env, surface), true);
+      if (needsRendererRecreation(*renderers[*rendererIndex], swapchainColorSpace, hdrRequested)) {
         renderers[*rendererIndex].reset();
         createRenderer();
       }
