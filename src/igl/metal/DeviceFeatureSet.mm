@@ -8,6 +8,7 @@
 #include <igl/metal/DeviceFeatureSet.h>
 
 #import <TargetConditionals.h>
+#include <algorithm>
 #include <vector>
 #include <igl/Macros.h>
 
@@ -32,10 +33,12 @@ size_t getGPUFamily(id<MTLDevice> device) {
         {MTLGPUFamilyApple1, 1}};
 
     // return the first (highest) supported GPU family
-    for (const GPUFamilyPair& gpuFam : gpuFamilies) {
-      if ([device supportsFamily:gpuFam.first]) {
-        return gpuFam.second;
-      }
+    const auto it =
+        std::find_if(gpuFamilies.begin(), gpuFamilies.end(), [device](const GPUFamilyPair& gpuFam) {
+          return [device supportsFamily:gpuFam.first];
+        });
+    if (it != gpuFamilies.end()) {
+      return it->second;
     }
   } else {
     // resort to the old deprecated API supportsFeatureSet for older OS versions
@@ -98,10 +101,12 @@ size_t getGPUFamily(id<MTLDevice> device) {
 #endif
 
     // return the first (highest) supported GPU family
-    for (const FeatureSetPair& featureSet : featureSets) {
-      if ([device supportsFeatureSet:featureSet.first]) {
-        return featureSet.second;
-      }
+    const auto it = std::find_if(
+        featureSets.begin(), featureSets.end(), [device](const FeatureSetPair& featureSet) {
+          return [device supportsFeatureSet:featureSet.first];
+        });
+    if (it != featureSets.end()) {
+      return it->second;
     }
   }
 
