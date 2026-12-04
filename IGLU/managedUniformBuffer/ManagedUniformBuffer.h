@@ -8,10 +8,34 @@
 #pragma once
 
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
 #include <igl/IGL.h>
 
 namespace iglu {
+namespace detail {
+struct TransparentStringHash {
+  using is_transparent = void;
+
+  size_t operator()(std::string_view sv) const noexcept;
+};
+
+inline size_t TransparentStringHash::operator()(std::string_view sv) const noexcept {
+  return std::hash<std::string_view>{}(sv);
+}
+
+struct TransparentStringEqual {
+  using is_transparent = void;
+
+  bool operator()(std::string_view lhs, std::string_view rhs) const noexcept;
+};
+
+inline bool TransparentStringEqual::operator()(std::string_view lhs,
+                                               std::string_view rhs) const noexcept {
+  return lhs == rhs;
+}
+} // namespace detail
 struct ManagedUniformBufferInfo {
   int index = -1;
   size_t length = 0;
@@ -75,7 +99,11 @@ class ManagedUniformBuffer {
   void* data_ = nullptr;
   int length_ = 0;
   std::shared_ptr<igl::IBuffer> buffer_ = nullptr;
-  std::unique_ptr<std::unordered_map<std::string, size_t>> uniformLUT_ = nullptr;
+  std::unique_ptr<std::unordered_map<std::string,
+                                     size_t,
+                                     detail::TransparentStringHash,
+                                     detail::TransparentStringEqual>>
+      uniformLUT_ = nullptr;
 #if IGL_PLATFORM_IOS_SIMULATOR
   /// If we're in the simulator we need to hold onto length so we can deallocate memory buffer
   /// properly.

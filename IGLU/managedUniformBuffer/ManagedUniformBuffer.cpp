@@ -159,6 +159,9 @@ ManagedUniformBuffer::ManagedUniformBuffer(igl::IDevice& device,
     };
     buffer_ = device.createBuffer(uboBufferDesc, &result);
   }
+  if (uniformInfo.uniforms.size() > 8) {
+    buildUniformLUT();
+  }
 }
 
 ManagedUniformBuffer::~ManagedUniformBuffer() {
@@ -286,10 +289,14 @@ void* ManagedUniformBuffer::getData() {
 
 void ManagedUniformBuffer::buildUniformLUT() {
   IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_CREATE);
-  uniformLUT_ = std::make_unique<std::unordered_map<std::string, size_t>>();
+  uniformLUT_ = std::make_unique<std::unordered_map<std::string,
+                                                    size_t,
+                                                    detail::TransparentStringHash,
+                                                    detail::TransparentStringEqual>>();
+  uniformLUT_->reserve(uniformInfo.uniforms.size());
   for (size_t i = 0; i < uniformInfo.uniforms.size(); ++i) {
     auto& uniform = uniformInfo.uniforms[i];
-    uniformLUT_->insert({uniform.name, i});
+    uniformLUT_->emplace(uniform.name, i);
   }
 }
 
@@ -307,7 +314,7 @@ int findUniformByName(const std::vector<igl::UniformDesc>& uniforms, const char*
 int ManagedUniformBuffer::getIndex(const char* name) const {
   IGL_PROFILER_FUNCTION();
   if (uniformLUT_) {
-    auto search = uniformLUT_->find(name);
+    const auto search = uniformLUT_->find(std::string_view(name));
     return search != uniformLUT_->end() ? static_cast<int>(search->second) : -1;
   } else {
     return findUniformByName(uniformInfo.uniforms, name);
@@ -349,10 +356,9 @@ bool ManagedUniformBuffer::updateData(const char* name, const void* data, size_t
 
 size_t ManagedUniformBuffer::getUniformDataSize(const char* name) {
   IGL_PROFILER_FUNCTION();
-  for (auto& uniform : uniformInfo.uniforms) {
-    if (std::strcmp(name, uniform.name.c_str()) == 0) {
-      return getUniformDataSizeInternal(uniform);
-    }
+  const int index = getIndex(name);
+  if (index >= 0) {
+    return getUniformDataSizeInternal(uniformInfo.uniforms[index]);
   }
   return 0;
 }
@@ -361,10 +367,9 @@ size_t ManagedUniformBuffer::getUniformDataSize(const char* name) {
 // return igl::UniformType::Invalid if name invalid
 igl::UniformType ManagedUniformBuffer::getUniformType(const char* name) const {
   IGL_PROFILER_FUNCTION();
-  auto index = findUniformByName(uniformInfo.uniforms, name);
-  if (index != -1) {
-    const auto& u = uniformInfo.uniforms.at(index);
-    return u.type;
+  const int index = getIndex(name);
+  if (index >= 0) {
+    return uniformInfo.uniforms[index].type;
   }
   return igl::UniformType::Invalid;
 }

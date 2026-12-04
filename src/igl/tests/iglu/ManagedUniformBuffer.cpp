@@ -249,4 +249,32 @@ TEST_F(ManagedUniformBufferTest, GetIndexWithLUT) {
   EXPECT_EQ(buffer.getIndex("missing"), -1);
 }
 
+TEST_F(ManagedUniformBufferTest, LargeUniformListAutoBuildsLUTForSizeTypeAndIndex) {
+  std::vector<UniformDesc> uniforms;
+  uniforms.reserve(12);
+  for (int i = 0; i < 12; ++i) {
+    uniforms.push_back({.name = "param_" + std::to_string(i),
+                        .location = i,
+                        .type = (i % 2 == 0) ? UniformType::Float : UniformType::Float4,
+                        .numElements = 1,
+                        .offset = static_cast<size_t>(i) * 16,
+                        .elementStride = 0});
+  }
+  const iglu::ManagedUniformBufferInfo info{
+      .index = 0,
+      .length = 256,
+      .uniforms = uniforms,
+  };
+  iglu::ManagedUniformBuffer buffer(*iglDev_, info);
+  EXPECT_EQ(buffer.getIndex("param_0"), 0);
+  EXPECT_EQ(buffer.getIndex("param_11"), 11);
+  EXPECT_EQ(buffer.getIndex("missing"), -1);
+  EXPECT_EQ(buffer.getUniformDataSize("param_0"), sizeof(float));
+  EXPECT_EQ(buffer.getUniformDataSize("param_11"), 4 * sizeof(float));
+  EXPECT_EQ(buffer.getUniformDataSize("missing"), 0u);
+  EXPECT_EQ(buffer.getUniformType("param_0"), UniformType::Float);
+  EXPECT_EQ(buffer.getUniformType("param_11"), UniformType::Float4);
+  EXPECT_EQ(buffer.getUniformType("missing"), UniformType::Invalid);
+}
+
 } // namespace igl::tests
