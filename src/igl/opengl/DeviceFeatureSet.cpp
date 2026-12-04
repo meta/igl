@@ -668,8 +668,8 @@ bool DeviceFeatureSet::isFeatureSupportedMiscGroup(DeviceFeatures feature) const
   // NOLINTNEXTLINE(clang-diagnostic-switch-enum)
   switch (feature) {
   case DeviceFeatures::MultiSample:
-    return hasDesktopVersion(*this, GLVersion::v3_0) ||
-           hasExtension(Extensions::FramebufferObject) || hasESVersion(*this, GLVersion::v3_0_ES) ||
+    return hasDesktopOrESVersion(*this, GLVersion::v3_0, GLVersion::v3_0_ES) ||
+           hasExtension(Extensions::FramebufferObject) ||
            hasExtension(Extensions::MultiSampleApple) || hasExtension(Extensions::MultiSampleExt) ||
            hasExtension(Extensions::MultiSampleImg);
 
@@ -2194,10 +2194,7 @@ ICapabilities::TextureFormatCapabilities DeviceFeatureSet::getSpecialColorTextur
   case TextureFormat::R4G2B2_UNorm_Apple:
     if (hasExtension(Extensions::AppleRgb422)) {
       // GL_APPLE_rgb_422 formats are not color-renderable formats
-      capabilities |= sampled | sampledFiltered;
-      if (hasInternalFeature(InternalFeatures::TexStorage)) {
-        capabilities |= storage;
-      }
+      capabilities |= sampled | sampledFiltered | storage;
     }
     break;
   case TextureFormat::R4G2B2_UNorm_Rev_Apple:
@@ -2220,10 +2217,7 @@ ICapabilities::TextureFormatCapabilities DeviceFeatureSet::getSpecialColorTextur
     break;
   case TextureFormat::B10G11R11_UFloat:
     if (hasDesktopOrESVersion(*this, GLVersion::v3_0, GLVersion::v3_0_ES)) {
-      capabilities |= sampled | sampledFiltered;
-      if (hasInternalFeature(InternalFeatures::TexStorage)) {
-        capabilities |= ICapabilities::TextureFormatCapabilityBits::Storage;
-      }
+      capabilities |= sampled | sampledFiltered | storage;
       if (hasDesktopOrESVersionOrExtension(
               *this, GLVersion::v3_0, GLVersion::v3_2_ES, "GL_EXT_color_buffer_float")) {
         capabilities |= attachment | sampledAttachment;
