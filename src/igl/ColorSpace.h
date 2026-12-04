@@ -39,7 +39,10 @@ enum class ColorSpace : uint8_t {
   BT601Nonlinear,
   BT2020Nonlinear,
   BT2100HLGNonlinear,
-  BT2100PQNonlinear
+  BT2100PQNonlinear,
+  // BT.709 primaries and the curve Apple's video stack decodes BT.709 video with (Core Media's
+  // kCGColorSpaceCoreMedia709): a 1.9609375 power, limited to a 1/16 slope near black.
+  CoreMedia709Nonlinear
 };
 
 /**
@@ -71,6 +74,7 @@ inline const char* IGL_NONNULL colorSpaceToString(ColorSpace colorSpace) {
     IGL_ENUM_TO_STRING(ColorSpace, BT2020Nonlinear)
     IGL_ENUM_TO_STRING(ColorSpace, BT2100HLGNonlinear)
     IGL_ENUM_TO_STRING(ColorSpace, BT2100PQNonlinear)
+    IGL_ENUM_TO_STRING(ColorSpace, CoreMedia709Nonlinear)
   default:
     break;
   }

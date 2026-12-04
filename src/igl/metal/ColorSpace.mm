@@ -25,6 +25,11 @@ CGColorSpaceRef colorSpaceToCGColorSpace(ColorSpace colorSpace) {
     return CGColorSpaceCreateWithName(kCGColorSpaceLinearSRGB);
   case ColorSpace::BT709Nonlinear:
     return CGColorSpaceCreateWithName(kCGColorSpaceITUR_709);
+  case ColorSpace::CoreMedia709Nonlinear:
+    if (@available(macOS 15.0, iOS 18.0, tvOS 18.0, visionOS 2.0, *)) {
+      return CGColorSpaceCreateWithName(kCGColorSpaceCoreMedia709);
+    }
+    return CGColorSpaceCreateWithName(kCGColorSpaceITUR_709);
   case ColorSpace::AdobeRGBLinear:
     return CGColorSpaceCreateWithName(kCGColorSpaceAdobeRGB1998);
   case ColorSpace::AdobeRGBNonlinear:

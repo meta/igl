@@ -502,6 +502,7 @@ VkColorSpaceKHR colorSpaceToVkColorSpace(ColorSpace colorSpace) {
   case ColorSpace::BT709Linear:
     return VkColorSpaceKHR::VK_COLOR_SPACE_BT709_LINEAR_EXT;
   case ColorSpace::BT709Nonlinear:
+  case ColorSpace::CoreMedia709Nonlinear:
     return VkColorSpaceKHR::VK_COLOR_SPACE_BT709_NONLINEAR_EXT;
   case ColorSpace::BT2020Linear:
     return VkColorSpaceKHR::VK_COLOR_SPACE_BT2020_LINEAR_EXT;

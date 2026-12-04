@@ -58,6 +58,7 @@ NSColorSpace* colorSpaceToNSColorSpace(igl::ColorSpace colorSpace) {
     return [NSColorSpace deviceRGBColorSpace];
   case igl::ColorSpace::BT709Linear:
   case igl::ColorSpace::BT709Nonlinear:
+  case igl::ColorSpace::CoreMedia709Nonlinear:
   case igl::ColorSpace::BT2020Linear:
   case igl::ColorSpace::HDR10St2084:
   case igl::ColorSpace::DolbyVision:
