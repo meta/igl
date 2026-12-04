@@ -230,7 +230,7 @@ void VulkanFeatures::requestFeature(const void* feature,
   featureRequests_.push_back(std::move(request));
 }
 
-const void* VulkanFeatures::feature(VkStructureType type) const noexcept {
+const void* IGL_NULLABLE VulkanFeatures::feature(VkStructureType type) const noexcept {
   const auto* current = reinterpret_cast<const VkBaseOutStructure*>(&vkPhysicalDeviceFeatures2);
   for (; current; current = current->pNext) {
     if (current->sType == type) {
