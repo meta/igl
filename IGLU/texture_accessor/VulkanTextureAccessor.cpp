@@ -82,19 +82,32 @@ size_t VulkanTextureAccessor::copyBytes(unsigned char* ptr, size_t length) {
     return 0;
   }
 #if IGL_BACKEND_VULKAN
-  static_cast<void>(ctx_->stagingDevice_->getImageData2D(
-      vkImage_,
-      0,
-      0,
-      VkRect2D{.offset = VkOffset2D{.x = 0, .y = 0},
-               .extent = VkExtent2D{.width = textureWidth_, .height = textureHeight_}},
-      igl::TextureFormatProperties::fromTextureFormat(texture_->getFormat()),
-      vkImageFormat_,
-      vkImageLayout_,
-      VK_IMAGE_ASPECT_COLOR_BIT,
-      ptr,
-      static_cast<uint32_t>(bytesPerRow_),
-      false));
+  const VkRect2D rect = {
+      .offset =
+          {
+              .x = 0,
+              .y = 0,
+          },
+      .extent =
+          {
+              .width = textureWidth_,
+              .height = textureHeight_,
+          },
+  };
+  if (!ctx_->stagingDevice_->getImageData2D(
+          vkImage_,
+          0,
+          0,
+          rect,
+          igl::TextureFormatProperties::fromTextureFormat(texture_->getFormat()),
+          vkImageFormat_,
+          vkImageLayout_,
+          VK_IMAGE_ASPECT_COLOR_BIT,
+          ptr,
+          static_cast<uint32_t>(bytesPerRow_),
+          false)) {
+    return 0;
+  }
 #endif
   return numBytesRequired_;
 }

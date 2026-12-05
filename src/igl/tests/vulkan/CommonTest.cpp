@@ -355,6 +355,29 @@ TEST(CommonTest, GetVkLayerTest) {
   EXPECT_EQ(igl::vulkan::getVkLayer(TextureType::ThreeD, 0, 2), 2);
 }
 
+// getBufferRowLength *********************************************************************
+// `VkBufferImageCopy::bufferRowLength` counts texels, so a row of N blocks is N * blockWidth texels
+// long whatever the block's height or size. An uncompressed texel is a 1 x 1 block.
+TEST(CommonTest, GetBufferRowLengthCountsTexels) {
+  const auto rowLength = [](TextureFormat format, uint32_t bytesPerRow) {
+    return igl::vulkan::getBufferRowLength(TextureFormatProperties::fromTextureFormat(format),
+                                           bytesPerRow);
+  };
+  EXPECT_EQ(rowLength(TextureFormat::R_UNorm8, 5), 5u);
+  EXPECT_EQ(rowLength(TextureFormat::RGBA_UNorm8, 40), 10u);
+  EXPECT_EQ(rowLength(TextureFormat::RGBA_F32, 48), 3u);
+  // 16-byte 4 x 4 blocks: 3 blocks.
+  EXPECT_EQ(rowLength(TextureFormat::RGBA_BC7_UNORM_4x4, 48), 12u);
+  // 8-byte 4 x 4 blocks: 3 blocks.
+  EXPECT_EQ(rowLength(TextureFormat::RGB8_ETC2, 24), 12u);
+  // 16-byte 4 x 4, 5 x 5, 8 x 6 and 12 x 12 blocks: 3, 3, 3 and 2 blocks.
+  EXPECT_EQ(rowLength(TextureFormat::RGBA_ASTC_4x4, 48), 12u);
+  EXPECT_EQ(rowLength(TextureFormat::RGBA_ASTC_5x5, 48), 15u);
+  EXPECT_EQ(rowLength(TextureFormat::RGBA_ASTC_8x6, 48), 24u);
+  EXPECT_EQ(rowLength(TextureFormat::RGBA_ASTC_12x12, 32), 24u);
+  EXPECT_EQ(rowLength(TextureFormat::RGBA_BC7_UNORM_4x4, 0), 0u);
+}
+
 // getNumImagePlanes ************************************************************************
 TEST(CommonTest, GetNumImagePlanesTest) {
   EXPECT_EQ(igl::vulkan::getNumImagePlanes(VK_FORMAT_UNDEFINED), 0);

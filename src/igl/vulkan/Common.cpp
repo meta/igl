@@ -603,6 +603,12 @@ TextureRangeDesc atVkLayer(TextureType type, const TextureRangeDesc& range, uint
   return type == TextureType::Cube ? range.atFace(vkLayer) : range.atLayer(vkLayer);
 }
 
+uint32_t getBufferRowLength(const TextureFormatProperties& properties, uint32_t bytesPerRow) {
+  IGL_DEBUG_ASSERT(properties.bytesPerBlock != 0);
+  IGL_DEBUG_ASSERT(bytesPerRow % properties.bytesPerBlock == 0);
+  return bytesPerRow / properties.bytesPerBlock * properties.blockWidth;
+}
+
 void transitionToGeneral(VkCommandBuffer cmdBuf, ITexture* texture) {
   IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_TRANSITION);
 

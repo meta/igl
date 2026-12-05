@@ -229,6 +229,11 @@ VkSampleCountFlagBits getVulkanSampleCountFlags(size_t numSamples);
 VkSurfaceFormatKHR colorSpaceToVkSurfaceFormat(ColorSpace colorSpace, bool isBGR);
 uint32_t getVkLayer(TextureType type, uint32_t face, uint32_t layer);
 TextureRangeDesc atVkLayer(TextureType type, const TextureRangeDesc& range, uint32_t vkLayer);
+/// @brief Returns `VkBufferImageCopy::bufferRowLength` for buffer rows `bytesPerRow` bytes apart.
+/// It counts texels: a row holds `bytesPerRow / bytesPerBlock` blocks of `blockWidth` texels each.
+/// `bytesPerRow` must be 0 (tightly packed rows, returned as 0) or a whole number of blocks, and
+/// `properties.bytesPerBlock` must not be 0.
+uint32_t getBufferRowLength(const TextureFormatProperties& properties, uint32_t bytesPerRow);
 VkColorSpaceKHR colorSpaceToVkColorSpace(ColorSpace colorSpace);
 ColorSpace vkColorSpaceToColorSpace(VkColorSpaceKHR colorSpace);
 VkComponentMapping componentMappingToVkComponentMapping(const ComponentMapping& mapping);

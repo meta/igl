@@ -71,8 +71,11 @@ class VulkanStagingDevice final {
   /** @brief Downloads the texture data from the VulkanImage object on the device to the location
    * pointed by `data`. The data requested may span the entire texture or just part of it. The
    * download operation is synchronous and the data is expected to be available at location `data`
-   * upon return. Returns false, leaving `data` as it was, when no staging block could be obtained
-   * or the staging memory cannot be read.
+   * upon return. Returns false, leaving `data` as it was, when `bytesPerRow` is nonzero and shorter
+   * than a tightly packed row, when no staging block could be obtained, when the staging memory
+   * cannot be read, or when the staging copy (rows at `bytesPerRow`, or tightly
+   * packed rows when `bytesPerRow` is not a whole number of blocks) needs more than
+   * `getMaxStagingBufferSize()` bytes. The last case is permanent: the same arguments fail again.
    */
   bool getImageData2D(VkImage srcImage,
                       uint32_t level,

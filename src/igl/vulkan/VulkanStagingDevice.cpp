@@ -351,12 +351,16 @@ bool VulkanStagingDevice::imageData(const VulkanImage& image,
                                     const void* data) {
   IGL_PROFILER_FUNCTION();
 
+  // `bytesPerRow` describes the rows of a single level. A range of several levels is read packed,
+  // level after level, as `TextureFormatProperties::getBytesPerRange()` describes it.
+  const uint32_t sourceBytesPerRow = range.numMipLevels > 1 ? 0 : bytesPerRow;
+
   const bool is420 = (image.imageFormat_ == VK_FORMAT_G8_B8R8_2PLANE_420_UNORM) ||
                      (image.imageFormat_ == VK_FORMAT_G8_B8_R8_3PLANE_420_UNORM);
 
   const uint32_t storageSize =
       is420 ? image.extent_.width * image.extent_.height * 3u / 2u
-            : static_cast<uint32_t>(properties.getBytesPerRange(range, bytesPerRow));
+            : static_cast<uint32_t>(properties.getBytesPerRange(range, sourceBytesPerRow));
 
   IGL_DEBUG_ASSERT(storageSize);
 
@@ -545,8 +549,8 @@ bool VulkanStagingDevice::imageData(const VulkanImage& image,
        ++mipLevel) {
     const auto mipRange = range.atMipLevel(mipLevel);
     const uint32_t offset =
-        static_cast<uint32_t>(properties.getSubRangeByteOffset(range, mipRange, bytesPerRow));
-    const uint32_t texelsPerRow = bytesPerRow / static_cast<uint32_t>(properties.bytesPerBlock);
+        static_cast<uint32_t>(properties.getSubRangeByteOffset(range, mipRange, sourceBytesPerRow));
+    const uint32_t texelsPerRow = getBufferRowLength(properties, sourceBytesPerRow);
 
     if (image.type_ == VK_IMAGE_TYPE_2D) {
       copyRegions.emplace_back(VkBufferImageCopy{
@@ -703,13 +707,25 @@ bool VulkanStagingDevice::getImageData2D(VkImage srcImage,
 
   const auto range =
       TextureRangeDesc::new2D(0, 0, imageRegion.extent.width, imageRegion.extent.height);
-  const uint32_t storageSize = static_cast<uint32_t>(
-      properties.getBytesPerRange(range.atMipLevel(0), mustRepack ? 0 : bytesPerRow));
-
-  // We don't support uploading image data in small chunks. If the total upload size exceeds the
-  // the maximum allowed staging buffer size, we can't upload it
-  IGL_DEBUG_ASSERT(storageSize <= maxStagingBufferSize_,
-                   "Image size exceeds maximum size of staging buffer");
+  // A pitch shorter than a tightly packed row would make the rows overlap.
+  if (bytesPerRow != 0 && bytesPerRow < properties.getBytesPerRow(range)) {
+    IGL_LOG_ERROR("VulkanStagingDevice: a readback pitch of %u bytes is shorter than a row\n",
+                  bytesPerRow);
+    return false;
+  }
+  // The readback is copied in one piece, so it must fit in one staging buffer. The size is computed
+  // in 64 bits so that it cannot wrap where `size_t` has 32.
+  const uint64_t rowPitch = (mustRepack || bytesPerRow == 0) ? properties.getBytesPerRow(range)
+                                                             : bytesPerRow;
+  const uint64_t requiredSize = static_cast<uint64_t>(properties.getRows(range)) * rowPitch;
+  if (!IGL_DEBUG_VERIFY(requiredSize <= maxStagingBufferSize_)) {
+    IGL_LOG_ERROR(
+        "VulkanStagingDevice: a readback of %llu bytes exceeds the %llu-byte staging buffer\n",
+        static_cast<unsigned long long>(requiredSize),
+        static_cast<unsigned long long>(maxStagingBufferSize_));
+    return false;
+  }
+  const uint32_t storageSize = static_cast<uint32_t>(requiredSize);
 
 #if IGL_VULKAN_DEBUG_STAGING_DEVICE
   IGL_LOG_INFO("Image download requested for data with %u bytes\n", storageSize);
@@ -753,8 +769,7 @@ bool VulkanStagingDevice::getImageData2D(VkImage srcImage,
   // 2.  Copy the pixel data from the image into the staging buffer
   const VkBufferImageCopy copy = {
       .bufferOffset = stagingOffset,
-      .bufferRowLength = mustRepack ? 0
-                                    : bytesPerRow / static_cast<uint32_t>(properties.bytesPerBlock),
+      .bufferRowLength = mustRepack ? 0 : getBufferRowLength(properties, bytesPerRow),
       .imageSubresource =
           VkImageSubresourceLayers{
               .aspectMask = aspectFlags,
