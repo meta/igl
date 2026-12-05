@@ -27,9 +27,7 @@ class FramebufferWrapper : public base::IFramebufferInterop {
   FramebufferWrapper& operator=(FramebufferWrapper&&) noexcept = default;
 
   /// @brief Get the underlying IFramebuffer
-  [[nodiscard]] const std::shared_ptr<IFramebuffer>& getFramebuffer() const {
-    return framebuffer_;
-  }
+  [[nodiscard]] const std::shared_ptr<IFramebuffer>& getFramebuffer() const;
 
   // base::IFramebufferInterop interface
   [[nodiscard]] base::IAttachmentInterop* IGL_NULLABLE
@@ -43,5 +41,10 @@ class FramebufferWrapper : public base::IFramebufferInterop {
  private:
   std::shared_ptr<IFramebuffer> framebuffer_;
 };
+
+[[nodiscard]] inline const std::shared_ptr<IFramebuffer>& FramebufferWrapper::getFramebuffer()
+    const {
+  return framebuffer_;
+}
 
 } // namespace igl

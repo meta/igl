@@ -37,9 +37,7 @@ class Buffer : public IBuffer {
   [[nodiscard]] size_t getSizeInBytes() const override;
   [[nodiscard]] uint64_t gpuAddress(size_t offset) const override;
 
-  [[nodiscard]] BufferDesc::BufferType getBufferType() const override {
-    return bufferType_;
-  }
+  [[nodiscard]] BufferDesc::BufferType getBufferType() const override;
 
   IGL_INLINE virtual id<MTLBuffer> get() {
     return mtlBuffers_[0];
@@ -53,6 +51,10 @@ class Buffer : public IBuffer {
   BufferDesc::BufferType bufferType_;
   size_t sizeInBytes_ = 0;
 };
+
+[[nodiscard]] inline BufferDesc::BufferType Buffer::getBufferType() const {
+  return bufferType_;
+}
 
 // Manages a ring of buffers.
 // At a given time frame, all upload, map and get methods operate on the buffer

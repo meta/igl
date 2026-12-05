@@ -26,11 +26,7 @@ namespace igl {
  */
 struct ComputePipelineDesc {
  public:
-  bool operator==(const ComputePipelineDesc& other) const {
-    return shaderStages == other.shaderStages && imagesMap == other.imagesMap &&
-           buffersMap == other.buffersMap && samplersMap == other.samplersMap &&
-           debugName == other.debugName;
-  }
+  bool operator==(const ComputePipelineDesc& other) const;
 
   /*
    * OpenGL only
@@ -47,6 +43,12 @@ struct ComputePipelineDesc {
   std::string debugName;
 };
 
+inline bool ComputePipelineDesc::operator==(const ComputePipelineDesc& other) const {
+  return shaderStages == other.shaderStages && imagesMap == other.imagesMap &&
+         buffersMap == other.buffersMap && samplersMap == other.samplersMap &&
+         debugName == other.debugName;
+}
+
 /**
  * @brief Object that contains a compiled compute pipeline.
  * These objects can be created by calling methods on an IDevice object.
@@ -56,10 +58,12 @@ class IComputePipelineState {
   using IComputePipelineReflection = IRenderPipelineReflection;
   virtual std::shared_ptr<IComputePipelineReflection> computePipelineReflection() = 0;
   virtual ~IComputePipelineState() = default;
-  [[nodiscard]] virtual int getIndexByName(const NameHandle& /* name */) const {
-    return -1;
-  }
+  [[nodiscard]] inline virtual int getIndexByName(const NameHandle& /* name */) const;
 };
+
+[[nodiscard]] inline int IComputePipelineState::getIndexByName(const NameHandle& /* name */) const {
+  return -1;
+}
 
 } // namespace igl
 

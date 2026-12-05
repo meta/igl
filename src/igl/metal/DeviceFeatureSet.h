@@ -26,9 +26,7 @@ class DeviceFeatureSet final {
   [[nodiscard]] ICapabilities::TextureFormatCapabilities getTextureFormatCapabilities(
       TextureFormat format) const;
 
-  [[nodiscard]] bool supportsMemorylessTextures() const {
-    return supportsMemorylessAndProgrammableBlending_;
-  }
+  [[nodiscard]] bool supportsMemorylessTextures() const;
 
  private:
   // Apple GPU family as defined by MTLGPUFamily and the docs:
@@ -57,5 +55,9 @@ class DeviceFeatureSet final {
   // DeviceFeatures::Subpasses.
   bool supportsMemorylessAndProgrammableBlending_ = false;
 };
+
+[[nodiscard]] inline bool DeviceFeatureSet::supportsMemorylessTextures() const {
+  return supportsMemorylessAndProgrammableBlending_;
+}
 
 } // namespace igl::metal

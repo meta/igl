@@ -35,8 +35,11 @@ struct QuadLayerInfo {
 struct QuadLayerParams {
   std::vector<QuadLayerInfo> layerInfo;
 
-  [[nodiscard]] size_t numQuads() const noexcept {
-    return layerInfo.size();
-  }
+  [[nodiscard]] size_t numQuads() const noexcept;
 };
+
+[[nodiscard]] inline size_t QuadLayerParams::numQuads() const noexcept {
+  return layerInfo.size();
+}
+
 } // namespace igl::shell

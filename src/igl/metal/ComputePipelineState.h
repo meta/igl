@@ -26,13 +26,16 @@ class ComputePipelineState final : public IComputePipelineState {
     return value_;
   }
 
-  std::shared_ptr<IComputePipelineReflection> computePipelineReflection() override {
-    return nullptr;
-  }
+  inline std::shared_ptr<IComputePipelineReflection> computePipelineReflection() override;
 
  private:
   id<MTLComputePipelineState> value_;
   MTLComputePipelineReflection* reflection_;
 };
+
+inline std::shared_ptr<ComputePipelineState::IComputePipelineReflection>
+ComputePipelineState::computePipelineReflection() {
+  return nullptr;
+}
 
 } // namespace igl::metal
