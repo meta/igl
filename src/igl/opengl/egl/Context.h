@@ -32,8 +32,9 @@ class Context final : public IContext {
   /// Creates a shared context, matching format based on the current context.
   std::unique_ptr<IContext> createShareContext(Result* outResult) override;
 
-  /// Create a new context for default display. This constructor makes the assumption that the EGL
-  /// surfaces to be associated with this context are already present and set to current.
+  /// Create a new context for default display. With a null `window`, the context binds to the EGL
+  /// surfaces current on the calling thread; if none are current and the display does not support
+  /// EGL_KHR_surfaceless_context, it creates and owns a 1x1 pbuffer surface instead.
   explicit Context(EGLNativeWindowType window);
   explicit Context(BackendVersion backendVersion, EGLNativeWindowType window);
   Context& operator=(Context& other) = delete;
@@ -76,6 +77,10 @@ class Context final : public IContext {
   EGLSurface getDrawSurface() const;
   std::pair<EGLint, EGLint> getDrawSurfaceDimensions(Result* outResult) const;
   EGLConfig getConfig() const;
+
+  /// Returns true if the display supports making a context current without surfaces
+  /// (EGL_KHR_surfaceless_context).
+  [[nodiscard]] bool supportsSurfacelessContext() const;
 
   /// Mark this context as belonging to a sharegroup with another context.
   void markSharegroup(Context& context);

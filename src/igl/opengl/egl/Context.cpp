@@ -12,6 +12,7 @@
 #include <EGL/egl.h>
 #include <algorithm>
 #include <array>
+#include <string_view>
 #include <tuple>
 #include <igl/Macros.h>
 #include <igl/Texture.h>
@@ -171,6 +172,37 @@ EGLConfig chooseConfig(uint8_t contextMajorVersion, EGLDisplay display) {
   return config;
 }
 
+bool hasEGLExtension(EGLDisplay display, std::string_view extensionName) {
+  const char* extensions = eglQueryString(display, EGL_EXTENSIONS);
+  CHECK_EGL_ERRORS();
+  if (extensions == nullptr) {
+    return false;
+  }
+  const std::string_view extensionList(extensions);
+  size_t start = 0;
+  while (start < extensionList.size()) {
+    const size_t end = std::min(extensionList.find(' ', start), extensionList.size());
+    if (extensionList.substr(start, end - start) == extensionName) {
+      return true;
+    }
+    start = end + 1;
+  }
+  return false;
+}
+
+EGLSurface createPbufferSurface(EGLDisplay display,
+                                EGLConfig config,
+                                std::pair<EGLint, EGLint> dimensions) {
+  const std::array pbufferAttribs{EGLint{EGL_WIDTH},
+                                  EGLint{dimensions.first},
+                                  EGLint{EGL_HEIGHT},
+                                  EGLint{dimensions.second},
+                                  EGLint{EGL_NONE}};
+  EGLSurface surface = eglCreatePbufferSurface(display, config, pbufferAttribs.data());
+  CHECK_EGL_ERRORS();
+  return surface;
+}
+
 } // namespace
 
 ///--------------------------------------
@@ -245,21 +277,20 @@ Context::Context(BackendVersion backendVersion,
   IContext::registerContext(context_, this);
   if (!window) {
     if (offscreen) {
-      std::array pbufferAttribs{EGLint{EGL_WIDTH},
-                                EGLint{dimensions.first},
-                                EGLint{EGL_HEIGHT},
-                                EGLint{dimensions.second},
-                                EGLint{EGL_NONE}};
-      readSurface_ = drawSurface_ =
-          eglCreatePbufferSurface(display_, config, pbufferAttribs.data());
+      readSurface_ = drawSurface_ = createPbufferSurface(display_, config, dimensions);
       surfacesOwned_ = true;
-      CHECK_EGL_ERRORS();
     } else {
       readSurface_ = eglGetCurrentSurface(EGL_READ);
       CHECK_EGL_ERRORS();
       drawSurface_ = eglGetCurrentSurface(EGL_DRAW);
       CHECK_EGL_ERRORS();
       surfacesOwned_ = false;
+      // Making a context current without surfaces requires EGL_KHR_surfaceless_context.
+      if (readSurface_ == EGL_NO_SURFACE && drawSurface_ == EGL_NO_SURFACE &&
+          !supportsSurfacelessContext()) {
+        readSurface_ = drawSurface_ = createPbufferSurface(display_, config, {1, 1});
+        surfacesOwned_ = true;
+      }
     }
   } else {
     surface_ = eglCreateWindowSurface(display_, config, window, nullptr);
@@ -467,6 +498,11 @@ std::pair<EGLint, EGLint> Context::getDrawSurfaceDimensions(Result* outResult) c
 
 EGLConfig Context::getConfig() const {
   return config_;
+}
+
+bool Context::supportsSurfacelessContext() const {
+  IGL_PROFILER_FUNCTION();
+  return hasEGLExtension(display_, "EGL_KHR_surfaceless_context");
 }
 
 bool Context::markSharegroup(EGLContext sharedContextHandle) {
