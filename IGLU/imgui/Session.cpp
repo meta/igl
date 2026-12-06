@@ -374,6 +374,11 @@ Session::Renderer::Renderer(igl::IDevice& device) {
   { // init fonts
     unsigned char* pixels = nullptr;
     int width = 0, height = 0;
+    if (io.Fonts->Fonts.empty()) {
+      // `AddFontDefault()` picks a font from the display scale, which is not known before
+      // `beginFrame()`
+      io.Fonts->AddFontDefaultBitmap();
+    }
     io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
     igl::TextureDesc desc = igl::TextureDesc::new2D(igl::TextureFormat::RGBA_UNorm8,
                                                     width,
