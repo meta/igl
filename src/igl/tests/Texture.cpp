@@ -880,6 +880,29 @@ TEST_F(TextureTest, ValidateRange3D) {
 }
 
 //
+// Texture Create 3D Full Mip Chain
+//
+// A 3D texture whose depth is larger than its width and height gets its longest mip chain from
+// the depth: 4x4x16 has 5 mip levels (16, 8, 4, 2, 1).
+//
+TEST_F(TextureTest, Create3DFullMipChainDepthLargest) {
+  if (!iglDev_->hasFeature(DeviceFeatures::Texture3D)) {
+    GTEST_SKIP() << "3D textures not supported. Skipping.";
+  }
+
+  auto texDesc = TextureDesc::new3D(
+      TextureFormat::RGBA_UNorm8, 4, 4, 16, TextureDesc::TextureUsageBits::Sampled);
+  texDesc.numMipLevels = TextureDesc::calcNumMipLevels(4, 4, 16);
+  ASSERT_EQ(texDesc.numMipLevels, 5u);
+
+  Result ret;
+  const auto tex = iglDev_->createTexture(texDesc, &ret);
+  ASSERT_TRUE(ret.isOk()) << ret.message;
+  ASSERT_NE(tex, nullptr);
+  EXPECT_EQ(tex->getNumMipLevels(), 5u);
+}
+
+//
 // Texture Export Support Test
 //
 // This test verifies:
