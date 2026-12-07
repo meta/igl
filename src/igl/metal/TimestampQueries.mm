@@ -57,6 +57,7 @@ bool TimestampQueries::supportsComputePassTimestamps() const {
   // targets, which records no samples. Return true only under the same availability so callers
   // don't allocate compute slots that would silently resolve to zero on older OSes.
   if (@available(macOS 11.0, iOS 14.0, *)) {
+    // NOLINTNEXTLINE(readability-simplify-boolean-expr): @available must be an if condition
     return true;
   }
   return false;
