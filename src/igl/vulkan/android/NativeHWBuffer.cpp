@@ -66,23 +66,28 @@ bool needsLegacyQualcommCbCrSwap(const VkPhysicalDeviceDriverPropertiesKHR& driv
 }
 
 #if IGL_LOGGING_ENABLED
-// Emits a one-time debug snapshot of the first imported AHB's format and usage, its Vulkan format,
-// the driver properties and whether the legacy Qualcomm Cb/Cr swap applies. The std::call_once
-// guard is owned here rather than on the texture-creation path, so callers add a single line and
-// the diagnostics never re-run per import.
+// Emits a one-time debug snapshot of the first imported AHB's format, usage and dataspace, its
+// Vulkan format, the driver properties, whether the legacy Qualcomm Cb/Cr swap applies and the
+// YCbCr model and range used beside the driver's suggestion. The std::call_once guard is owned here
+// rather than on the texture-creation path, so callers add a single line and the diagnostics never
+// re-run per import.
 void logFirstAhbImportDiagnostics(const AHardwareBuffer_Desc& hwbDesc,
                                   const VkAndroidHardwareBufferFormatPropertiesANDROID& formatProps,
                                   const VkPhysicalDeviceDriverPropertiesKHR& driverProps,
-                                  bool swapCbCr) {
+                                  bool swapCbCr,
+                                  int32_t dataSpace,
+                                  YcbcrModelAndRange ycbcr) {
   static std::once_flag once;
-  std::call_once(once, [&hwbDesc, &formatProps, &driverProps, swapCbCr]() {
+  std::call_once(once, [&hwbDesc, &formatProps, &driverProps, swapCbCr, dataSpace, ycbcr]() {
     const VkComponentMapping& components = formatProps.samplerYcbcrConversionComponents;
+    const DataSpaceFields dataSpaceFields = decodeDataSpace(dataSpace);
     IGL_LOG_DEBUG(
         "[vulkan][ahb][first_frame] Vulkan AHB import\n"
         "  ahbFormat=0x%x ahbUsage=0x%llx cbcrSwap=%s\n"
         "  format=%s (%d) externalFormat=0x%llx formatFeatures=0x%x chromaFilter=%s\n"
         "  components r=%s g=%s b=%s a=%s\n"
-        "  ycbcrModel=%s ycbcrRange=%s\n"
+        "  dataSpace=0x%x standard=%u transfer=%u range=%u\n"
+        "  ycbcrModel=%s (suggested %s) ycbcrRange=%s (suggested %s)\n"
         "  driverID=%s (%d) conformance=%u.%u.%u.%u\n",
         static_cast<unsigned>(hwbDesc.format),
         static_cast<unsigned long long>(hwbDesc.usage),
@@ -96,7 +101,13 @@ void logFirstAhbImportDiagnostics(const AHardwareBuffer_Desc& hwbDesc,
         vkComponentSwizzleToString(components.g),
         vkComponentSwizzleToString(components.b),
         vkComponentSwizzleToString(components.a),
+        static_cast<unsigned>(dataSpace),
+        dataSpaceFields.standard,
+        dataSpaceFields.transfer,
+        dataSpaceFields.range,
+        vkSamplerYcbcrModelConversionToString(ycbcr.model),
         vkSamplerYcbcrModelConversionToString(formatProps.suggestedYcbcrModel),
+        vkSamplerYcbcrRangeToString(ycbcr.range),
         vkSamplerYcbcrRangeToString(formatProps.suggestedYcbcrRange),
         vkDriverIdToString(driverProps.driverID),
         static_cast<int>(driverProps.driverID),
@@ -213,9 +224,14 @@ Result NativeHWTextureBuffer::createTextureInternal(AHardwareBuffer* hwBuffer) {
   const VkPhysicalDeviceDriverPropertiesKHR& driverProps =
       ctx.getVkPhysicalDeviceDriverProperties();
   const bool swapCbCr = needsLegacyQualcommCbCrSwap(driverProps, hwbDesc.format);
+  const YcbcrModelAndRange suggestedYcbcr{
+      .model = ahbFormatProps.suggestedYcbcrModel,
+      .range = ahbFormatProps.suggestedYcbcrRange,
+  };
+  const YcbcrModelAndRange ycbcr = ycbcrModelAndRangeForDataSpace(dataSpace_, suggestedYcbcr);
 
 #if IGL_LOGGING_ENABLED
-  logFirstAhbImportDiagnostics(hwbDesc, ahbFormatProps, driverProps, swapCbCr);
+  logFirstAhbImportDiagnostics(hwbDesc, ahbFormatProps, driverProps, swapCbCr, dataSpace_, ycbcr);
 #endif
 
   // Some drivers map a camera buffer to a concrete multi-planar VkFormat (for example
@@ -408,8 +424,8 @@ Result NativeHWTextureBuffer::createTextureInternal(AHardwareBuffer* hwBuffer) {
         .sType = VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_CREATE_INFO,
         .pNext = &externalFormat,
         .format = ahbFormatProps.format,
-        .ycbcrModel = ahbFormatProps.suggestedYcbcrModel,
-        .ycbcrRange = ahbFormatProps.suggestedYcbcrRange,
+        .ycbcrModel = ycbcr.model,
+        .ycbcrRange = ycbcr.range,
         .components = components,
         .xChromaOffset = ahbFormatProps.suggestedXChromaOffset,
         .yChromaOffset = ahbFormatProps.suggestedYChromaOffset,

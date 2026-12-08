@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <cstdint>
+
 #if !defined(VK_NO_PROTOTYPES)
 #define VK_NO_PROTOTYPES
 #endif // !defined(VK_NO_PROTOTYPES)
@@ -60,6 +62,82 @@ inline bool vkFormatRequiresYcbcrConversion(VkFormat format) {
 /// filter must be nearest (VUID-VkSamplerYcbcrConversionCreateInfo-chromaFilter-01657).
 inline bool formatFeaturesAllowLinearChromaFilter(VkFormatFeatureFlags formatFeatures) {
   return (formatFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_YCBCR_CONVERSION_LINEAR_FILTER_BIT) != 0;
+}
+
+/// The standard, transfer and range fields of an Android dataspace (the ADataSpace integer that
+/// AImage_getDataSpace() reports), each shifted down to bit 0.
+struct DataSpaceFields {
+  uint32_t standard{0};
+  uint32_t transfer{0};
+  uint32_t range{0};
+
+  bool operator==(const DataSpaceFields& other) const = default;
+};
+
+/// Field values of <android/data_space.h>, shifted down to bit 0.
+inline constexpr uint32_t kDataSpaceStandardBT709 = 1;
+inline constexpr uint32_t kDataSpaceStandardBT601Lines625 = 2;
+inline constexpr uint32_t kDataSpaceStandardBT601Lines525 = 4;
+inline constexpr uint32_t kDataSpaceStandardBT2020 = 6;
+inline constexpr uint32_t kDataSpaceTransferST2084 = 7;
+inline constexpr uint32_t kDataSpaceTransferHLG = 8;
+inline constexpr uint32_t kDataSpaceRangeFull = 1;
+inline constexpr uint32_t kDataSpaceRangeLimited = 2;
+
+/// Splits an Android dataspace into its standard (bits 16-21), transfer (bits 22-26) and range
+/// (bits 27-29) fields; 0, no dataspace, gives all zeros.
+constexpr DataSpaceFields decodeDataSpace(int32_t dataSpace) {
+  const auto bits = static_cast<uint32_t>(dataSpace);
+  return {
+      .standard = (bits >> 16) & 63u,
+      .transfer = (bits >> 22) & 31u,
+      .range = (bits >> 27) & 7u,
+  };
+}
+
+struct YcbcrModelAndRange {
+  VkSamplerYcbcrModelConversion model{VK_SAMPLER_YCBCR_MODEL_CONVERSION_RGB_IDENTITY};
+  VkSamplerYcbcrRange range{VK_SAMPLER_YCBCR_RANGE_ITU_FULL};
+
+  bool operator==(const YcbcrModelAndRange& other) const = default;
+};
+
+/// The model and range of an external-format sampler YCbCr conversion for a buffer with Android
+/// dataspace `dataSpace` (0 when unknown), given the driver's suggestion. Unless the suggested
+/// model is RGB_IDENTITY, the dataspace standard picks the model and the dataspace range picks the
+/// range, each on its own; a field value the switches below do not list keeps the suggestion.
+constexpr YcbcrModelAndRange ycbcrModelAndRangeForDataSpace(int32_t dataSpace,
+                                                            YcbcrModelAndRange suggested) {
+  if (suggested.model == VK_SAMPLER_YCBCR_MODEL_CONVERSION_RGB_IDENTITY) {
+    return suggested;
+  }
+  const DataSpaceFields fields = decodeDataSpace(dataSpace);
+  YcbcrModelAndRange result = suggested;
+  switch (fields.standard) {
+  case kDataSpaceStandardBT709:
+    result.model = VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_709;
+    break;
+  case kDataSpaceStandardBT601Lines625:
+  case kDataSpaceStandardBT601Lines525:
+    result.model = VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_601;
+    break;
+  case kDataSpaceStandardBT2020:
+    result.model = VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_2020;
+    break;
+  default:
+    break;
+  }
+  switch (fields.range) {
+  case kDataSpaceRangeFull:
+    result.range = VK_SAMPLER_YCBCR_RANGE_ITU_FULL;
+    break;
+  case kDataSpaceRangeLimited:
+    result.range = VK_SAMPLER_YCBCR_RANGE_ITU_NARROW;
+    break;
+  default:
+    break;
+  }
+  return result;
 }
 
 } // namespace igl::vulkan
