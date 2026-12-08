@@ -272,7 +272,7 @@ TEST_F(WebGPUTimerTest, HighResolutionTimestampsCanBeDisabled) {
     GTEST_SKIP() << "No timestamp-query feature";
   }
   for (const bool highResolution : {true, false}) {
-    createDevice({.highResolutionTimestamps = highResolution});
+    ASSERT_NO_FATAL_FAILURE(createDevice({.highResolutionTimestamps = highResolution}));
     constexpr uint32_t kSlots = 16;
     Result ret;
     auto queries = device_->createTimestampQueries(kSlots, &ret);
