@@ -961,7 +961,6 @@ void VulkanContext::createInstance() {
     layers.emplace_back(kGfxReconstructLayerName);
   }
 
-#if !IGL_PLATFORM_MACOSX
   std::vector<VkValidationFeatureEnableEXT> valFeatures;
   if (config_.enableGPUAssistedValidation) {
     valFeatures.push_back(VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT);
@@ -971,7 +970,6 @@ void VulkanContext::createInstance() {
       .enabledValidationFeatureCount = static_cast<uint32_t>(valFeatures.size()),
       .pEnabledValidationFeatures = valFeatures.empty() ? nullptr : valFeatures.data(),
   };
-#endif // !IGL_PLATFORM_MACOSX
 
   // Request the highest API version the loader supports (>= 1.3 on modern loaders). We use core
   // entry points that were promoted in Vulkan 1.3 (the dynamic-state setters vkCmdSetCullMode(),
@@ -989,9 +987,7 @@ void VulkanContext::createInstance() {
 
   const VkInstanceCreateInfo ci = {
       .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
-#if !IGL_PLATFORM_MACOSX
-      .pNext = config_.enableValidation ? &features : nullptr,
-#endif
+      .pNext = config_.enableValidation && !valFeatures.empty() ? &features : nullptr,
       .flags = features_.has_VK_KHR_portability_enumeration
                    ? VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR
                    : static_cast<VkInstanceCreateFlags>(0),

@@ -39,7 +39,7 @@ namespace igl::tests::util::device::vulkan {
 igl::vulkan::VulkanContextConfig getContextConfig(bool enableValidation) {
   igl::vulkan::VulkanContextConfig config;
   config.enableValidation = enableValidation;
-  config.enableGPUAssistedValidation = enableValidation && !IGL_PLATFORM_MACOSX;
+  config.enableGPUAssistedValidation = enableValidation;
 
   config.terminateOnValidationError = enableValidation;
 #ifdef IGL_DISABLE_VALIDATION

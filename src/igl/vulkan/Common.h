@@ -118,7 +118,7 @@ struct VulkanContextConfig {
   bool enableConcurrentVkDevicesSupport = false;
 
   bool enableValidation = true;
-  bool enableGPUAssistedValidation = true;
+  bool enableGPUAssistedValidation = !IGL_PLATFORM_MACOSX;
   // Android validation remains disabled unless the caller explicitly opts in.
   bool enableValidationOnAndroid = false;
   bool enableExtraLogs = true;

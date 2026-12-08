@@ -239,11 +239,14 @@ TEST_F(DeviceVulkanTest, EnsureValidation) {
 #endif
   EXPECT_EQ(iglDev_->hasFeature(DeviceFeatures::ValidationLayersEnabled),
             ctx.areValidationLayersEnabled());
+  EXPECT_EQ(vulkan::VulkanContextConfig{}.enableGPUAssistedValidation, !IGL_PLATFORM_MACOSX);
+  EXPECT_TRUE(util::device::vulkan::getContextConfig().enableGPUAssistedValidation);
 }
 
 TEST_F(DeviceVulkanTest, ValidationOptOut) {
   const auto config = util::device::vulkan::getContextConfig(false);
   EXPECT_FALSE(config.enableValidation);
+  EXPECT_FALSE(config.enableGPUAssistedValidation);
   EXPECT_FALSE(config.terminateOnValidationError);
   auto device = util::device::vulkan::createTestDevice(config);
   ASSERT_NE(device, nullptr);
