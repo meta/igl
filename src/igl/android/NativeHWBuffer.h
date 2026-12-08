@@ -60,6 +60,9 @@ class INativeHWTextureBuffer {
   }
 
   Result createWithHWBuffer(AHardwareBuffer* buffer);
+  /// `dataSpace` is the buffer's Android dataspace as AImage_getDataSpace() reports it, or 0 when
+  /// unknown.
+  Result createWithHWBuffer(AHardwareBuffer* buffer, int32_t dataSpace);
 
   Result createHWBuffer(const TextureDesc& desc, bool hasStorageAlready, bool surfaceComposite);
 
@@ -82,6 +85,8 @@ class INativeHWTextureBuffer {
   virtual Result createTextureInternal(AHardwareBuffer* buffer) = 0;
   AHardwareBuffer* hwBuffer_ = nullptr;
   TextureDesc textureDesc_;
+  // The dataspace passed to createWithHWBuffer(), for createTextureInternal(); 0 when unknown.
+  int32_t dataSpace_{0};
 };
 
 // utils

@@ -62,6 +62,11 @@ class PlatformDevice : public IPlatformDevice {
                                                           Result* IGL_NULLABLE outResult) const;
   std::shared_ptr<ITexture> createTextureWithSharedMemory(AHardwareBuffer* buffer,
                                                           Result* IGL_NULLABLE outResult) const;
+  /// `dataSpace` is the buffer's Android dataspace as AImage_getDataSpace() reports it, or 0 when
+  /// unknown.
+  std::shared_ptr<ITexture> createTextureWithSharedMemory(AHardwareBuffer* buffer,
+                                                          int32_t dataSpace,
+                                                          Result* IGL_NULLABLE outResult) const;
 #endif // defined(IGL_ANDROID_HWBUFFER_SUPPORTED)
 
   /// @param handle The handle to the GPU Fence

@@ -169,6 +169,14 @@ std::shared_ptr<ITexture> PlatformDevice::createTextureWithSharedMemory(const Te
 std::shared_ptr<ITexture> PlatformDevice::createTextureWithSharedMemory(
     struct AHardwareBuffer* buffer,
     Result* IGL_NULLABLE outResult) const {
+  return createTextureWithSharedMemory(buffer, 0, outResult);
+}
+
+std::shared_ptr<ITexture> PlatformDevice::createTextureWithSharedMemory(
+    struct AHardwareBuffer* buffer,
+    int32_t dataSpace,
+    Result* IGL_NULLABLE outResult) const {
+  IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_CREATE);
   if (!buffer) {
     IGL_LOG_ERROR("PlatformDevice::createTextureWithSharedMemory(): null AHardwareBuffer");
     Result::setResult(outResult, Result::Code::ArgumentNull, "AHardwareBuffer is null");
@@ -189,7 +197,7 @@ std::shared_ptr<ITexture> PlatformDevice::createTextureWithSharedMemory(
   }
 
   auto texture = std::make_shared<android::NativeHWTextureBuffer>(device_, textureFormat);
-  subResult = texture->createWithHWBuffer(buffer);
+  subResult = texture->createWithHWBuffer(buffer, dataSpace);
   Result::setResult(outResult, subResult.code, subResult.message);
   if (!subResult.isOk()) {
     return nullptr;

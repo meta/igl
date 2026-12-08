@@ -191,16 +191,22 @@ INativeHWTextureBuffer::LockGuard::LockGuard(INativeHWTextureBuffer::LockGuard&&
 }
 
 Result INativeHWTextureBuffer::createWithHWBuffer(AHardwareBuffer* buffer) {
+  return createWithHWBuffer(buffer, 0);
+}
+
+Result INativeHWTextureBuffer::createWithHWBuffer(AHardwareBuffer* buffer, int32_t dataSpace) {
   if (hwBuffer_) {
     return Result{Result::Code::InvalidOperation, "Hardware buffer already provided"};
   }
 
   AHardwareBuffer_acquire(buffer);
 
+  dataSpace_ = dataSpace;
   // textureDesc_ should be updated through createTextureInternal function.
   Result result = createTextureInternal(buffer);
   if (!result.isOk()) {
     AHardwareBuffer_release(buffer);
+    dataSpace_ = 0;
   } else {
     hwBuffer_ = buffer;
   }
