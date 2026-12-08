@@ -84,6 +84,9 @@ Result makeColorTargetState(const RenderPipelineDesc::TargetDesc::ColorAttachmen
                             const DeviceFeatureSet& features,
                             WGPUColorTargetState& outTarget,
                             WGPUBlendState& outBlend) {
+  if (attachment.textureFormat == TextureFormat::Invalid) {
+    return Result();
+  }
   const std::optional<WGPUTextureFormat> format =
       textureFormatToWGPUTextureFormat(attachment.textureFormat);
   if (!format || (features.getTextureFormatCapabilities(attachment.textureFormat) &
