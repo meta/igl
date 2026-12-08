@@ -8,7 +8,6 @@
 #include <IGLU/managedUniformBuffer/ManagedUniformBuffer.h>
 
 #include <cstdlib>
-#include <cstring>
 #include <igl/Macros.h>
 
 #if defined(IGL_CMAKE_BUILD)
@@ -54,6 +53,10 @@ ManagedUniformBuffer::ManagedUniformBuffer(igl::IDevice& device,
                                            const ManagedUniformBufferInfo& info) :
   uniformInfo(info) {
   IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_CREATE);
+  // The info passed in already carries its final names (any SPIRV-Cross prefixing happened
+  // before construction), so the per-uniform handles and the lookup table are derived here,
+  // once, instead of re-deriving a CRC on every lookup or bind.
+  buildUniformLUT();
   igl::BufferDesc desc;
   desc.length = info.length;
 
@@ -159,9 +162,6 @@ ManagedUniformBuffer::ManagedUniformBuffer(igl::IDevice& device,
     };
     buffer_ = device.createBuffer(uboBufferDesc, &result);
   }
-  if (uniformInfo.uniforms.size() > 8) {
-    buildUniformLUT();
-  }
 }
 
 ManagedUniformBuffer::~ManagedUniformBuffer() {
@@ -212,12 +212,22 @@ void ManagedUniformBuffer::bind(const igl::IDevice& device,
       encoder.bindBuffer(static_cast<uint32_t>(blockBindingPoint), buffer_.get());
       return;
     }
-    for (auto& uniform : uniformInfo.uniforms) {
+    if (uniformHandles_.size() != uniformInfo.uniforms.size()) {
+      // Descriptors were appended after construction; refresh the cached handles before
+      // indexing them so the loop below cannot read past the end of uniformHandles_.
+      buildUniformLUT();
+    }
+    for (size_t i = 0; i < uniformInfo.uniforms.size(); ++i) {
+      auto& uniform = uniformInfo.uniforms[i];
+      if (uniformHandles_[i].toString() != uniform.name) {
+        // Same-size rename, reorder, or replacement; refresh so this and later uniforms
+        // pair each descriptor with its own handle.
+        buildUniformLUT();
+      }
       // Since the backend is opengl, getIndexByName's igl::ShaderStage parameter is ignored and
       // will work when binding vertex/fragment
-      // Might be optimized to use NameHandle
-      uniform.location = pipelineState.getIndexByName(igl::genNameHandle(uniform.name),
-                                                      igl::ShaderStage::Fragment);
+      uniform.location =
+          pipelineState.getIndexByName(uniformHandles_[i], igl::ShaderStage::Fragment);
 
       if (uniform.location >= 0) {
         encoder.bindUniform(uniform, data_);
@@ -259,8 +269,19 @@ void ManagedUniformBuffer::bind(const igl::IDevice& device,
       encoder.bindBuffer(static_cast<uint32_t>(blockBindingPoint), buffer_.get());
       return;
     }
-    for (auto& uniform : uniformInfo.uniforms) {
-      uniform.location = pipelineState.getIndexByName(igl::genNameHandle(uniform.name));
+    if (uniformHandles_.size() != uniformInfo.uniforms.size()) {
+      // Descriptors were appended after construction; refresh the cached handles before
+      // indexing them so the loop below cannot read past the end of uniformHandles_.
+      buildUniformLUT();
+    }
+    for (size_t i = 0; i < uniformInfo.uniforms.size(); ++i) {
+      auto& uniform = uniformInfo.uniforms[i];
+      if (uniformHandles_[i].toString() != uniform.name) {
+        // Same-size rename, reorder, or replacement; refresh so this and later uniforms
+        // pair each descriptor with its own handle.
+        buildUniformLUT();
+      }
+      uniform.location = pipelineState.getIndexByName(uniformHandles_[i]);
       if (uniform.location >= 0) {
         encoder.bindUniform(uniform, data_);
       } else {
@@ -288,90 +309,179 @@ void* ManagedUniformBuffer::getData() {
 }
 
 void ManagedUniformBuffer::buildUniformLUT() {
+  rebuildUniformLUT();
+}
+
+void ManagedUniformBuffer::rebuildUniformLUT() const {
   IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_CREATE);
-  uniformLUT_ = std::make_unique<std::unordered_map<std::string,
-                                                    size_t,
-                                                    detail::TransparentStringHash,
-                                                    detail::TransparentStringEqual>>();
-  uniformLUT_->reserve(uniformInfo.uniforms.size());
-  for (size_t i = 0; i < uniformInfo.uniforms.size(); ++i) {
-    auto& uniform = uniformInfo.uniforms[i];
-    uniformLUT_->emplace(uniform.name, i);
+  // Always regenerate: uniformInfo is publicly mutable, so a rebuild after a rename,
+  // reorder, addition, or removal must not retain handles derived from older descriptors.
+  uniformHandles_.clear();
+  uniformHandles_.reserve(uniformInfo.uniforms.size());
+  for (const auto& uniform : uniformInfo.uniforms) {
+    uniformHandles_.emplace_back(igl::genNameHandle(uniform.name));
+  }
+  uniformLUT_ = std::make_unique<std::unordered_map<uint32_t, size_t>>();
+  uniformLUT_->reserve(uniformHandles_.size());
+  for (size_t i = 0; i < uniformHandles_.size(); ++i) {
+    // First insert wins: a later uniform whose CRC collides with an earlier one stays
+    // unreachable by name, matching the previous duplicate-name behavior. Integer keys
+    // keep construction free of NameHandle comparisons, so a colliding schema cannot
+    // trip the debug CRC check while the table is being built.
+    uniformLUT_->emplace(uniformHandles_[i].getCrc32(), i);
   }
 }
 
-namespace {
-int findUniformByName(const std::vector<igl::UniformDesc>& uniforms, const char* name) {
-  for (size_t i = 0; i < uniforms.size(); ++i) {
-    if (std::strcmp(name, uniforms[i].name.c_str()) == 0) {
-      return static_cast<int>(i);
+int ManagedUniformBuffer::getIndex(const igl::NameHandle& name) const {
+  IGL_PROFILER_FUNCTION();
+  // At most one refresh per lookup: a miss or a stale entry means the descriptors changed
+  // without an explicit rebuild (addition, removal, rename, reorder, or same-size
+  // replacement), so rebuild once and resolve against the fresh table.
+  bool rebuilt = false;
+  const auto refreshOnce = [&]() {
+    if (!rebuilt) {
+      rebuildUniformLUT();
+      rebuilt = true;
+    }
+  };
+  if (!uniformLUT_ || uniformHandles_.size() != uniformInfo.uniforms.size()) {
+    refreshOnce();
+  }
+  auto search = uniformLUT_->find(name.getCrc32());
+  if (search == uniformLUT_->end()) {
+    if (rebuilt) {
+      return -1;
+    }
+    // A miss on an unchanged buffer must not rebuild: concurrent const lookups share
+    // this cache, and replacing it under a traversing reader would be unsafe. Refresh
+    // only when the descriptors actually diverged from the cached names.
+    bool diverged = uniformHandles_.size() != uniformInfo.uniforms.size();
+    for (size_t i = 0; !diverged && i < uniformHandles_.size(); ++i) {
+      diverged = uniformHandles_[i].toString() != uniformInfo.uniforms[i].name;
+    }
+    if (!diverged) {
+      return -1;
+    }
+    refreshOnce();
+    search = uniformLUT_->find(name.getCrc32());
+    if (search == uniformLUT_->end()) {
+      return -1;
     }
   }
-  return -1;
-}
-} // namespace
-
-int ManagedUniformBuffer::getIndex(const char* name) const {
-  IGL_PROFILER_FUNCTION();
-  if (uniformLUT_) {
-    const auto search = uniformLUT_->find(std::string_view(name));
-    return search != uniformLUT_->end() ? static_cast<int>(search->second) : -1;
-  } else {
-    return findUniformByName(uniformInfo.uniforms, name);
+  size_t index = search->second;
+  if (index >= uniformInfo.uniforms.size() ||
+      uniformHandles_[index].toString() != uniformInfo.uniforms[index].name) {
+    if (rebuilt) {
+      return -1;
+    }
+    refreshOnce();
+    search = uniformLUT_->find(name.getCrc32());
+    if (search == uniformLUT_->end()) {
+      return -1;
+    }
+    index = search->second;
+    if (index >= uniformInfo.uniforms.size()) {
+      return -1;
+    }
   }
+#if IGL_DEBUG_ABORT_ENABLED
+  // The resolved entry is known current (stale entries were refreshed above), so this
+  // comparison only surfaces a query whose name collides with a name in the current
+  // schema (same CRC, different name), which debug builds reject by design.
+  std::ignore = uniformHandles_[index] == name;
+#endif
+  return static_cast<int>(index);
 }
 
-bool ManagedUniformBuffer::updateData(const char* name, const void* data, size_t dataSize) {
+// @fb-only
+int ManagedUniformBuffer::getIndex(const char* name) const {
+  if (name == nullptr) {
+    return -1;
+  }
+  return getIndex(igl::genNameHandle(std::string(name)));
+}
+
+bool ManagedUniformBuffer::updateData(const igl::NameHandle& name,
+                                      const void* data,
+                                      size_t dataSize) {
   IGL_PROFILER_FUNCTION();
-  IGL_DEBUG_ASSERT(name);
 
   const int index = getIndex(name);
 
   if (index >= 0) {
-    auto& uniform = uniformInfo.uniforms[index];
-    if (std::strcmp(name, uniform.name.c_str()) == 0) {
-      // If dataSize is smaller than the expected size, we will just update as client requested.
-      // This could mean the user knows only a portion of the uniform data needs updating
-      // However, if dataSize is larger than or equal to what we expect for this uniform, we will
-      // only copy data up to the expected data size for this uniform
-      const size_t uniformDataSize = getUniformDataSizeInternal(uniform);
-      if (dataSize > uniformDataSize) {
-        dataSize = uniformDataSize;
+    auto& uniform = uniformInfo.uniforms[static_cast<size_t>(index)];
+    // The lookup already resolved this handle to this descriptor, so no second name check is
+    // needed; this assert only verifies the stored handle and descriptor stayed in sync.
+    // A distinct name whose CRC collides with a stored name is caught in debug builds by
+    // CHECK_VALID_CRC during the lookup comparison; release builds use CRC equality, as
+    // igl::NameHandle does throughout IGL.
+    IGL_DEBUG_ASSERT(uniformHandles_[static_cast<size_t>(index)].toString() == uniform.name);
+    // If dataSize is smaller than the expected size, we will just update as client requested.
+    // This could mean the user knows only a portion of the uniform data needs updating
+    // However, if dataSize is larger than or equal to what we expect for this uniform, we will
+    // only copy data up to the expected data size for this uniform
+    const size_t uniformDataSize = getUniformDataSizeInternal(uniform);
+    if (dataSize > uniformDataSize) {
+      dataSize = uniformDataSize;
 #if IGL_DEBUG
-        IGL_LOG_INFO_ONCE(
-            "IGLU/ManagedBufferBuffer/updateData: dataSize is larger than expected. This could be "
-            "benign. See comments in updateData for more details. \n");
+      IGL_LOG_INFO_ONCE(
+          "IGLU/ManagedBufferBuffer/updateData: dataSize is larger than expected. This could be "
+          "benign. See comments in updateData for more details. \n");
 #endif
-      }
-      char* ptr = reinterpret_cast<char*>(data_);
-      checked_memcpy(ptr + uniform.offset, uniformDataSize, data, dataSize);
-      return true;
     }
+    char* ptr = reinterpret_cast<char*>(data_);
+    checked_memcpy(ptr + uniform.offset, uniformDataSize, data, dataSize);
+    return true;
   }
 #ifndef GTEST
-  IGL_DEBUG_ABORT("call to updateData: uniform with name %s not found, skipping update\n", name);
+  IGL_DEBUG_ABORT("call to updateData: uniform with name %s not found, skipping update\n",
+                  name.c_str());
 #endif
   return false;
 }
 
-size_t ManagedUniformBuffer::getUniformDataSize(const char* name) {
+// @fb-only
+bool ManagedUniformBuffer::updateData(const char* name, const void* data, size_t dataSize) {
+  if (name == nullptr) {
+    return false;
+  }
+  return updateData(igl::genNameHandle(std::string(name)), data, dataSize);
+}
+
+size_t ManagedUniformBuffer::getUniformDataSize(const igl::NameHandle& name) {
   IGL_PROFILER_FUNCTION();
   const int index = getIndex(name);
   if (index >= 0) {
-    return getUniformDataSizeInternal(uniformInfo.uniforms[index]);
+    return getUniformDataSizeInternal(uniformInfo.uniforms[static_cast<size_t>(index)]);
   }
   return 0;
 }
 
+// @fb-only
+size_t ManagedUniformBuffer::getUniformDataSize(const char* name) {
+  if (name == nullptr) {
+    return 0;
+  }
+  return getUniformDataSize(igl::genNameHandle(std::string(name)));
+}
+
 // return the type of the uniform
 // return igl::UniformType::Invalid if name invalid
-igl::UniformType ManagedUniformBuffer::getUniformType(const char* name) const {
+igl::UniformType ManagedUniformBuffer::getUniformType(const igl::NameHandle& name) const {
   IGL_PROFILER_FUNCTION();
   const int index = getIndex(name);
   if (index >= 0) {
-    return uniformInfo.uniforms[index].type;
+    return uniformInfo.uniforms[static_cast<size_t>(index)].type;
   }
   return igl::UniformType::Invalid;
+}
+
+// @fb-only
+igl::UniformType ManagedUniformBuffer::getUniformType(const char* name) const {
+  if (name == nullptr) {
+    return igl::UniformType::Invalid;
+  }
+  return getUniformType(igl::genNameHandle(std::string(name)));
 }
 
 size_t ManagedUniformBuffer::getUniformDataSizeInternal(igl::UniformDesc& uniform) {
