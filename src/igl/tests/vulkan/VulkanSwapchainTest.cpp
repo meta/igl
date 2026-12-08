@@ -115,6 +115,25 @@ TEST_F(VulkanSwapchainTest, AcquireNextImage) {
   EXPECT_NE(swapchain->getCurrentVkImageView(), VK_NULL_HANDLE);
 #endif
 }
+
+TEST_F(VulkanSwapchainTest, NoStorageImages) {
+  vulkan::VulkanContextConfig config = util::device::vulkan::getContextConfig(true);
+  config.headless = true;
+  config.swapchainNoStorage = true;
+  const std::shared_ptr<IDevice> device = util::device::vulkan::createTestDevice(config);
+  ASSERT_NE(device, nullptr);
+  auto& context = static_cast<vulkan::Device&>(*device).getVulkanContext();
+
+  auto swapchain = std::make_unique<vulkan::VulkanSwapchain>(context, kWidth, kHeight);
+  ASSERT_NE(swapchain, nullptr);
+
+  const auto texture = swapchain->getCurrentVulkanTexture();
+  ASSERT_NE(texture, nullptr);
+  EXPECT_EQ(texture->image.getVkImageUsageFlags(),
+            static_cast<VkImageUsageFlags>(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                                           VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                                           VK_IMAGE_USAGE_TRANSFER_DST_BIT));
+}
 #endif // !IGL_PLATFORM_MACOSX
 
 class VulkanSwapchainRecoveryTest : public ::testing::TestWithParam<bool> {
