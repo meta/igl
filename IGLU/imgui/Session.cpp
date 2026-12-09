@@ -510,6 +510,13 @@ void Session::Renderer::renderDrawData(igl::IDevice& device,
   };
   cmdEncoder.bindViewport(viewport);
 
+  const bool isOpenGL = device.getBackendType() == igl::BackendType::OpenGL;
+  const bool isVulkan = device.getBackendType() == igl::BackendType::Vulkan;
+  const bool isD3D12 = device.getBackendType() == igl::BackendType::D3D12;
+  const bool isWebGPU = device.getBackendType() == igl::BackendType::WebGPU;
+  // D3D12, Vulkan and WebGPU use direct slot binding, OpenGL/Metal use named binding
+  const bool usesDirectBinding = isVulkan || isD3D12 || isWebGPU;
+
   using namespace iglu::simdtypes;
   float4x4 orthoProjection{};
 
@@ -522,10 +529,6 @@ void Session::Renderer::renderDrawData(igl::IDevice& device,
     orthoProjection.columns[1] = float4{0.0f, 2.0f / (t - b), 0.0f, 0.0f};
     orthoProjection.columns[2] = float4{0.0f, 0.0f, -1.0f, 0.0f};
     orthoProjection.columns[3] = float4{(r + l) / (l - r), (t + b) / (b - t), 0.0f, 1.0f};
-    // D3D12, Vulkan and WebGPU use direct slot binding, OpenGL/Metal use named binding
-    const bool usesDirectBinding = (device.getBackendType() == igl::BackendType::Vulkan ||
-                                    device.getBackendType() == igl::BackendType::D3D12 ||
-                                    device.getBackendType() == igl::BackendType::WebGPU);
     if (!usesDirectBinding) {
       material_->shaderUniforms().setFloat4x4(igl::genNameHandle("projectionMatrix"),
                                               orthoProjection);
@@ -539,12 +542,6 @@ void Session::Renderer::renderDrawData(igl::IDevice& device,
   // Since vertex buffers are updated every frame, we must use triple buffering for Metal to work
   std::vector<DrawableData>& curFrameDrawables = drawables_[nextBufferingIndex_];
   nextBufferingIndex_ = (nextBufferingIndex_ + 1) % 3;
-
-  const bool isOpenGL = device.getBackendType() == igl::BackendType::OpenGL;
-  const bool isVulkan = device.getBackendType() == igl::BackendType::Vulkan;
-  const bool isD3D12 = device.getBackendType() == igl::BackendType::D3D12;
-  const bool isWebGPU = device.getBackendType() == igl::BackendType::WebGPU;
-  const bool usesDirectBinding = isVulkan || isD3D12 || isWebGPU;
 
   auto lastBoundTextureId = static_cast<ImTextureID>(0);
 
