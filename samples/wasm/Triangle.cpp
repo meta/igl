@@ -198,9 +198,19 @@ static void render(const std::shared_ptr<ITexture>& nativeDrawable) {
   std::shared_ptr<ICommandBuffer> buffer = commandQueue_->createCommandBuffer({}, nullptr);
 
   const igl::Viewport viewport = {
-      0.0f, 0.0f, static_cast<float>(width_), static_cast<float>(height_), 0.0f, +1.0f};
+      .x = 0.0f,
+      .y = 0.0f,
+      .width = static_cast<float>(width_),
+      .height = static_cast<float>(height_),
+      .minDepth = 0.0f,
+      .maxDepth = +1.0f,
+  };
   const igl::ScissorRect scissor = {
-      0, 0, static_cast<uint32_t>(width_), static_cast<uint32_t>(height_)};
+      .x = 0,
+      .y = 0,
+      .width = static_cast<uint32_t>(width_),
+      .height = static_cast<uint32_t>(height_),
+  };
 
   // This will clear the framebuffer
   const auto commands = buffer->createRenderCommandEncoder(renderPass_, framebuffer_);
