@@ -139,7 +139,7 @@ Result Texture::create(const TextureDesc& desc) {
   }
 
   if (!IGL_DEBUG_VERIFY(desc_.numMipLevels <=
-                        TextureDesc::calcNumMipLevels(desc_.width, desc_.height, desc_.height))) {
+                        TextureDesc::calcNumMipLevels(desc_.width, desc_.height, desc_.depth))) {
     return Result(Result::Code::ArgumentOutOfRange,
                   "The number of specified mip levels is greater than the maximum possible "
                   "number of mip levels.");
