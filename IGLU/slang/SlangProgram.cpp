@@ -35,6 +35,10 @@ uint32_t entryPointBit(const Program& program, std::string_view name) {
   return entryPoint != nullptr ? 1u << static_cast<uint32_t>(entryPoint - program.entryPoints) : 0u;
 }
 
+bool hasStage(const EntryPoint* IGL_NULLABLE entryPoint, igl::ShaderStage stage) {
+  return entryPoint != nullptr && entryPoint->stage == stage;
+}
+
 void setUnsupported(igl::Result* IGL_NULLABLE outResult, const Program& program) {
   igl::Result::setResult(
       outResult,
@@ -158,9 +162,8 @@ std::unique_ptr<igl::IShaderStages> createMeshRenderStages(const igl::IDevice& d
                                                   : findEntryPoint(meshProgram, taskEntryPoint);
   const EntryPoint* mesh = findEntryPoint(meshProgram, meshEntryPoint);
   const EntryPoint* fragment = findEntryPoint(fragmentProgram, fragmentEntryPoint);
-  if ((!taskEntryPoint.empty() && (task == nullptr || task->stage != igl::ShaderStage::Task)) ||
-      mesh == nullptr || mesh->stage != igl::ShaderStage::Mesh || fragment == nullptr ||
-      fragment->stage != igl::ShaderStage::Fragment) {
+  if ((!taskEntryPoint.empty() && !hasStage(task, igl::ShaderStage::Task)) ||
+      !hasStage(mesh, igl::ShaderStage::Mesh) || !hasStage(fragment, igl::ShaderStage::Fragment)) {
     igl::Result::setResult(outResult,
                            igl::Result::Code::ArgumentInvalid,
                            std::string("No such task/mesh entry points in ") + meshProgram.name +
