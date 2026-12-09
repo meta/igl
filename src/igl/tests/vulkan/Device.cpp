@@ -240,7 +240,8 @@ TEST_F(DeviceVulkanTest, EnsureValidation) {
   EXPECT_EQ(iglDev_->hasFeature(DeviceFeatures::ValidationLayersEnabled),
             ctx.areValidationLayersEnabled());
   EXPECT_EQ(vulkan::VulkanContextConfig{}.enableGPUAssistedValidation, !IGL_PLATFORM_MACOSX);
-  EXPECT_TRUE(util::device::vulkan::getContextConfig().enableGPUAssistedValidation);
+  EXPECT_EQ(util::device::vulkan::getContextConfig().enableGPUAssistedValidation,
+            !IGL_PLATFORM_MACOSX);
 }
 
 TEST_F(DeviceVulkanTest, ValidationOptOut) {
