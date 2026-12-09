@@ -112,7 +112,7 @@ TEST_F(ManagedUniformBufferTest, UpdateData) {
     float data = 1000.0f;
 
     buffer.buildUniformLUT();
-    buffer.updateData("myUniform", &data, sizeof(float));
+    buffer.updateData(IGL_NAMEHANDLE("myUniform"), &data, sizeof(float));
     EXPECT_TRUE(*static_cast<float*>(buffer.getData()) == data);
   }
 
@@ -130,7 +130,7 @@ TEST_F(ManagedUniformBufferTest, UpdateData) {
                                                      .elementStride = 0}}});
     float data = 1000.0f;
 
-    buffer.updateData("myUniform", &data, sizeof(float));
+    buffer.updateData(IGL_NAMEHANDLE("myUniform"), &data, sizeof(float));
     EXPECT_TRUE(*static_cast<float*>(buffer.getData()) == data);
   }
 
@@ -146,9 +146,13 @@ TEST_F(ManagedUniformBufferTest, UpdateData) {
                                                      .offset = 0,
                                                      .elementStride = 0}}});
     float data[2] = {1000.0f, 1.0f};
+    const float sentinel = -7.0f;
+    static_cast<float*>(buffer.getData())[1] = sentinel;
 
-    buffer.updateData("myUniform", &data, 2 * sizeof(float));
+    buffer.updateData(IGL_NAMEHANDLE("myUniform"), &data, 2 * sizeof(float));
     EXPECT_TRUE(*static_cast<float*>(buffer.getData()) == data[0]);
+    // The oversized write is capped at the uniform's size, so the next float is untouched.
+    EXPECT_EQ(static_cast<float*>(buffer.getData())[1], sentinel);
   }
 
   // Wrong index
@@ -164,7 +168,7 @@ TEST_F(ManagedUniformBufferTest, UpdateData) {
                                                      .elementStride = 0}}});
     float data = 1000.0f;
 
-    EXPECT_FALSE(buffer.updateData("myUniform", &data, sizeof(float)));
+    EXPECT_FALSE(buffer.updateData(IGL_NAMEHANDLE("myUniform"), &data, sizeof(float)));
   }
 }
 
@@ -178,8 +182,8 @@ TEST_F(ManagedUniformBufferTest, GetUniformDataSize) {
                                                    .numElements = 1,
                                                    .offset = 0,
                                                    .elementStride = 0}}});
-  EXPECT_EQ(buffer.getUniformDataSize("myUniform"), sizeof(float));
-  EXPECT_EQ(buffer.getUniformDataSize("nonExistingUniform"), 0);
+  EXPECT_EQ(buffer.getUniformDataSize(IGL_NAMEHANDLE("myUniform")), sizeof(float));
+  EXPECT_EQ(buffer.getUniformDataSize(IGL_NAMEHANDLE("nonExistingUniform")), 0);
 }
 
 TEST_F(ManagedUniformBufferTest, GetUniformType) {
@@ -198,9 +202,9 @@ TEST_F(ManagedUniformBufferTest, GetUniformType) {
                                                    .numElements = 1,
                                                    .offset = sizeof(float),
                                                    .elementStride = 0}}});
-  EXPECT_EQ(buffer.getUniformType("floatUniform"), UniformType::Float);
-  EXPECT_EQ(buffer.getUniformType("int3Uniform"), UniformType::Int3);
-  EXPECT_EQ(buffer.getUniformType("nonExistingUniform"), UniformType::Invalid);
+  EXPECT_EQ(buffer.getUniformType(IGL_NAMEHANDLE("floatUniform")), UniformType::Float);
+  EXPECT_EQ(buffer.getUniformType(IGL_NAMEHANDLE("int3Uniform")), UniformType::Int3);
+  EXPECT_EQ(buffer.getUniformType(IGL_NAMEHANDLE("nonExistingUniform")), UniformType::Invalid);
 }
 
 // @fb-only
@@ -222,9 +226,9 @@ TEST_F(ManagedUniformBufferTest, GetIndexWithoutExplicitLUTBuild) {
                                                    .numElements = 1,
                                                    .offset = sizeof(float),
                                                    .elementStride = 0}}});
-  EXPECT_EQ(buffer.getIndex("first"), 0);
-  EXPECT_EQ(buffer.getIndex("second"), 1);
-  EXPECT_EQ(buffer.getIndex("missing"), -1);
+  EXPECT_EQ(buffer.getIndex(IGL_NAMEHANDLE("first")), 0);
+  EXPECT_EQ(buffer.getIndex(IGL_NAMEHANDLE("second")), 1);
+  EXPECT_EQ(buffer.getIndex(IGL_NAMEHANDLE("missing")), -1);
 }
 
 TEST_F(ManagedUniformBufferTest, GetIndexWithLUT) {
@@ -246,9 +250,9 @@ TEST_F(ManagedUniformBufferTest, GetIndexWithLUT) {
                                                    .offset = sizeof(float),
                                                    .elementStride = 0}}});
   buffer.buildUniformLUT();
-  EXPECT_EQ(buffer.getIndex("first"), 0);
-  EXPECT_EQ(buffer.getIndex("second"), 1);
-  EXPECT_EQ(buffer.getIndex("missing"), -1);
+  EXPECT_EQ(buffer.getIndex(IGL_NAMEHANDLE("first")), 0);
+  EXPECT_EQ(buffer.getIndex(IGL_NAMEHANDLE("second")), 1);
+  EXPECT_EQ(buffer.getIndex(IGL_NAMEHANDLE("missing")), -1);
 }
 
 TEST_F(ManagedUniformBufferTest, LargeUniformListAutoBuildsLUTForSizeTypeAndIndex) {
@@ -268,15 +272,15 @@ TEST_F(ManagedUniformBufferTest, LargeUniformListAutoBuildsLUTForSizeTypeAndInde
       .uniforms = uniforms,
   };
   iglu::ManagedUniformBuffer buffer(*iglDev_, info);
-  EXPECT_EQ(buffer.getIndex("param_0"), 0);
-  EXPECT_EQ(buffer.getIndex("param_11"), 11);
-  EXPECT_EQ(buffer.getIndex("missing"), -1);
-  EXPECT_EQ(buffer.getUniformDataSize("param_0"), sizeof(float));
-  EXPECT_EQ(buffer.getUniformDataSize("param_11"), 4 * sizeof(float));
-  EXPECT_EQ(buffer.getUniformDataSize("missing"), 0u);
-  EXPECT_EQ(buffer.getUniformType("param_0"), UniformType::Float);
-  EXPECT_EQ(buffer.getUniformType("param_11"), UniformType::Float4);
-  EXPECT_EQ(buffer.getUniformType("missing"), UniformType::Invalid);
+  EXPECT_EQ(buffer.getIndex(IGL_NAMEHANDLE("param_0")), 0);
+  EXPECT_EQ(buffer.getIndex(IGL_NAMEHANDLE("param_11")), 11);
+  EXPECT_EQ(buffer.getIndex(IGL_NAMEHANDLE("missing")), -1);
+  EXPECT_EQ(buffer.getUniformDataSize(IGL_NAMEHANDLE("param_0")), sizeof(float));
+  EXPECT_EQ(buffer.getUniformDataSize(IGL_NAMEHANDLE("param_11")), 4 * sizeof(float));
+  EXPECT_EQ(buffer.getUniformDataSize(IGL_NAMEHANDLE("missing")), 0u);
+  EXPECT_EQ(buffer.getUniformType(IGL_NAMEHANDLE("param_0")), UniformType::Float);
+  EXPECT_EQ(buffer.getUniformType(IGL_NAMEHANDLE("param_11")), UniformType::Float4);
+  EXPECT_EQ(buffer.getUniformType(IGL_NAMEHANDLE("missing")), UniformType::Invalid);
 }
 
 // @fb-only
