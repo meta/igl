@@ -125,6 +125,22 @@ TEST_F(DeviceVulkanTest, Semaphores) {
   }
 }
 
+// @fb-only
+TEST_F(DeviceVulkanTest, YcbcrSamplerWithDefaultFilters) {
+  for (const TextureFormat format : {TextureFormat::YUV_NV12, TextureFormat::YUV_420p}) {
+    SCOPED_TRACE(static_cast<int>(format));
+    const SamplerStateDesc desc{.yuvFormat = format};
+    ASSERT_EQ(desc.minFilter, SamplerMinMagFilter::Nearest);
+    ASSERT_EQ(desc.magFilter, SamplerMinMagFilter::Nearest);
+
+    Result ret;
+    const auto sampler = iglDev_->createSamplerState(desc, &ret);
+    ASSERT_TRUE(ret.isOk()) << ret.message.c_str();
+    ASSERT_NE(sampler, nullptr);
+    EXPECT_TRUE(sampler->isYUV());
+  }
+}
+
 TEST_F(DeviceVulkanTest, PlatformDeviceSampler) {
   Result ret;
   TextureDesc textureDesc =

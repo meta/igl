@@ -509,6 +509,38 @@ TEST(TextureFormatUtilTest, formatFeaturesAllowLinearChromaFilter) {
   ASSERT_TRUE(formatFeaturesAllowLinearChromaFilter(kPowerVrCameraFormat | kLinear));
 }
 
+TEST(TextureFormat, samplerFilterForYcbcrConversion) {
+  constexpr VkFormatFeatureFlags kLinear =
+      VK_FORMAT_FEATURE_SAMPLED_IMAGE_YCBCR_CONVERSION_LINEAR_FILTER_BIT;
+  constexpr VkFormatFeatureFlags kSeparate =
+      VK_FORMAT_FEATURE_SAMPLED_IMAGE_YCBCR_CONVERSION_SEPARATE_RECONSTRUCTION_FILTER_BIT;
+  constexpr struct {
+    VkFormatFeatureFlags features;
+    VkFilter expectedForNearest;
+    VkFilter expectedForLinear;
+  } kCases[] = {
+      {.features = 0,
+       .expectedForNearest = VK_FILTER_NEAREST,
+       .expectedForLinear = VK_FILTER_NEAREST},
+      {.features = kLinear,
+       .expectedForNearest = VK_FILTER_LINEAR,
+       .expectedForLinear = VK_FILTER_LINEAR},
+      {.features = kSeparate,
+       .expectedForNearest = VK_FILTER_NEAREST,
+       .expectedForLinear = VK_FILTER_LINEAR},
+      {.features = kLinear | kSeparate,
+       .expectedForNearest = VK_FILTER_NEAREST,
+       .expectedForLinear = VK_FILTER_LINEAR},
+  };
+  for (const auto& testCase : kCases) {
+    SCOPED_TRACE(testCase.features);
+    EXPECT_EQ(testCase.expectedForNearest,
+              samplerFilterForYcbcrConversion(testCase.features, VK_FILTER_NEAREST));
+    EXPECT_EQ(testCase.expectedForLinear,
+              samplerFilterForYcbcrConversion(testCase.features, VK_FILTER_LINEAR));
+  }
+}
+
 namespace {
 constexpr int32_t makeDataSpace(uint32_t standard, uint32_t transfer, uint32_t range) {
   return static_cast<int32_t>((standard << 16) | (transfer << 22) | (range << 27));
