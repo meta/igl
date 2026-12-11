@@ -13,6 +13,7 @@
 #if defined(IGL_ANDROID_HWBUFFER_SUPPORTED)
 
 #include <android/hardware_buffer.h>
+#include <optional>
 #include <vulkan/vulkan_android.h>
 #include <igl/Macros.h>
 #include <igl/vulkan/Device.h>
@@ -31,22 +32,6 @@
 namespace igl::vulkan::android {
 
 namespace {
-uint32_t ivkGetMemoryTypeIndex(const VkPhysicalDeviceMemoryProperties& memProps,
-                               const uint32_t typeBits,
-                               const VkMemoryPropertyFlags requiredProperties) {
-  // Search memory types to find the index with the requested properties.
-  for (uint32_t type = 0; type < memProps.memoryTypeCount; type++) {
-    if ((typeBits & (1 << type)) != 0) {
-      // Test if this memory type has the required properties.
-      const VkFlags propertyFlags = memProps.memoryTypes[type].propertyFlags;
-      if ((propertyFlags & requiredProperties) == requiredProperties) {
-        return type;
-      }
-    }
-  }
-  return 0;
-}
-
 #if IGL_LOGGING_ENABLED
 // Emits a one-time debug snapshot of the first imported AHB's format, usage and dataspace, its
 // Vulkan format, the driver properties and the YCbCr model and range used beside the driver's
@@ -160,6 +145,26 @@ Result NativeHWTextureBuffer::createTextureInternal(AHardwareBuffer* hwBuffer) {
   }
   AHardwareBuffer_Desc hwbDesc{};
   AHardwareBuffer_describe(hwBuffer, &hwbDesc);
+  if ((hwbDesc.usage & AHARDWAREBUFFER_USAGE_PROTECTED_CONTENT) != 0) {
+    auto& ctx = device_.getVulkanContext();
+    VkPhysicalDeviceProtectedMemoryFeatures protectedFeatures = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROTECTED_MEMORY_FEATURES,
+    };
+    VkPhysicalDeviceFeatures2 features = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
+        .pNext = &protectedFeatures,
+    };
+    ctx.vf_.vkGetPhysicalDeviceFeatures2(ctx.getVkPhysicalDevice(), &features);
+    IGL_LOG_ERROR(
+        "AHB import: protected content is not supported (device protectedMemory=%u); "
+        "IGL has no protected queues or command submissions\n",
+        static_cast<unsigned>(protectedFeatures.protectedMemory));
+    return Result(
+        Result::Code::Unsupported,
+        protectedFeatures.protectedMemory == VK_TRUE
+            ? "Protected AHardwareBuffer import requires protected Vulkan execution"
+            : "Vulkan device does not support protectedMemory for AHardwareBuffer import");
+  }
 
   VkImageAspectFlags aspectMask = 0;
   switch (hwbDesc.format) {
@@ -185,10 +190,6 @@ Result NativeHWTextureBuffer::createTextureInternal(AHardwareBuffer* hwBuffer) {
 
   auto& ctx = device_.getVulkanContext();
   auto* device = device_.getVulkanContext().getVkDevice();
-  VkImageCreateFlags createFlags = 0;
-  if (hwbDesc.usage & AHARDWAREBUFFER_USAGE_PROTECTED_CONTENT) {
-    createFlags |= VK_IMAGE_CREATE_PROTECTED_BIT;
-  }
 
   VkAndroidHardwareBufferFormatPropertiesANDROID ahbFormatProps = {
       .sType = VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_FORMAT_PROPERTIES_ANDROID,
@@ -199,7 +200,14 @@ Result NativeHWTextureBuffer::createTextureInternal(AHardwareBuffer* hwBuffer) {
       .pNext = &ahbFormatProps,
   };
 
-  VK_ASSERT(ctx.vf_.vkGetAndroidHardwareBufferPropertiesANDROID(device, hwBuffer, &ahbProps));
+  const VkResult propertiesResult =
+      ctx.vf_.vkGetAndroidHardwareBufferPropertiesANDROID(device, hwBuffer, &ahbProps);
+  if (propertiesResult != VK_SUCCESS) {
+    IGL_LOG_ERROR(
+        "AHB import: vkGetAndroidHardwareBufferPropertiesANDROID() failed (VkResult %d)\n",
+        static_cast<int>(propertiesResult));
+    return getResultFromVkResult(propertiesResult);
+  }
 
   const YcbcrModelAndRange suggestedYcbcr{
       .model = ahbFormatProps.suggestedYcbcrModel,
@@ -260,7 +268,7 @@ Result NativeHWTextureBuffer::createTextureInternal(AHardwareBuffer* hwBuffer) {
 
   VkImageCreateInfo vkImageInfo = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
                                    .pNext = &externalMemoryImageInfo,
-                                   .flags = createFlags,
+                                   .flags = 0,
                                    .imageType = VK_IMAGE_TYPE_2D,
                                    .format = ahbFormatProps.format,
                                    .extent = {.width = static_cast<uint32_t>(desc.width),
@@ -275,8 +283,21 @@ Result NativeHWTextureBuffer::createTextureInternal(AHardwareBuffer* hwBuffer) {
                                    .queueFamilyIndexCount = 0,
                                    .pQueueFamilyIndices = nullptr,
                                    .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED};
-  // Create Vk Image.
-  VK_ASSERT(ctx.vf_.vkCreateImage(device, &vkImageInfo, nullptr, &vkImage));
+
+  const std::optional<uint32_t> memoryTypeIndex =
+      selectAhbMemoryTypeIndex(ctx.memoryProperties, ahbProps.memoryTypeBits, vkImageInfo.flags);
+  if (!memoryTypeIndex) {
+    IGL_LOG_ERROR("AHB import: no eligible memory type (memoryTypeBits 0x%x)\n",
+                  ahbProps.memoryTypeBits);
+    return Result(Result::Code::Unsupported, "AHardwareBuffer allows no eligible memory type");
+  }
+
+  const VkResult createResult = ctx.vf_.vkCreateImage(device, &vkImageInfo, nullptr, &vkImage);
+  if (createResult != VK_SUCCESS) {
+    IGL_LOG_ERROR("AHB import: vkCreateImage() failed (VkResult %d)\n",
+                  static_cast<int>(createResult));
+    return getResultFromVkResult(createResult);
+  }
 
   if (vkImage == VK_NULL_HANDLE) {
     IGL_LOG_ERROR("failed to create image view format is %d and external format is %d",
@@ -309,12 +330,6 @@ Result NativeHWTextureBuffer::createTextureInternal(AHardwareBuffer* hwBuffer) {
       .image = vkImage,
       .buffer = VK_NULL_HANDLE};
 
-  // Find the memory type that supports the required properties.
-  uint32_t memoryTypeBits = ahbProps.memoryTypeBits;
-
-  uint32_t typeIndex = ivkGetMemoryTypeIndex(
-      ctx.memoryProperties, memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-
   // An instance of the VkMemoryAllocateInfo structure defines a memory import
   // operation.
   VkMemoryAllocateInfo memAllocInfo = {
@@ -326,13 +341,19 @@ Result NativeHWTextureBuffer::createTextureInternal(AHardwareBuffer* hwBuffer) {
       // vkGetAndroidHardwareBufferPropertiesANDROID() for the Android hardware
       // buffer.
       .allocationSize = ahbProps.allocationSize,
-      .memoryTypeIndex = typeIndex};
+      .memoryTypeIndex = *memoryTypeIndex};
 
   // A Vulkan device operates on data in device memory via memory objects that
   // are represented in the API by a VkDeviceMemory handle.
   // Allocate memory.
   VkDeviceMemory vkDeviceMemory = VK_NULL_HANDLE;
-  VK_ASSERT(ctx.vf_.vkAllocateMemory(device, &memAllocInfo, nullptr, &vkDeviceMemory));
+  VkResult vkResult = ctx.vf_.vkAllocateMemory(device, &memAllocInfo, nullptr, &vkDeviceMemory);
+  if (vkResult != VK_SUCCESS) {
+    IGL_LOG_ERROR("AHB import: vkAllocateMemory() failed (VkResult %d)\n",
+                  static_cast<int>(vkResult));
+    ctx.vf_.vkDestroyImage(device, vkImage, nullptr);
+    return getResultFromVkResult(vkResult);
+  }
 
   VK_ASSERT(ivkSetDebugObjectName(&ctx.vf_,
                                   device,
@@ -341,7 +362,14 @@ Result NativeHWTextureBuffer::createTextureInternal(AHardwareBuffer* hwBuffer) {
                                   "Memory: AHB NativeHWTextureBuffer"));
 
   // Attach memory to the image object.
-  VK_ASSERT(ctx.vf_.vkBindImageMemory(device, vkImage, vkDeviceMemory, 0));
+  vkResult = ctx.vf_.vkBindImageMemory(device, vkImage, vkDeviceMemory, 0);
+  if (vkResult != VK_SUCCESS) {
+    IGL_LOG_ERROR("AHB import: vkBindImageMemory() failed (VkResult %d)\n",
+                  static_cast<int>(vkResult));
+    ctx.vf_.vkFreeMemory(device, vkDeviceMemory, nullptr);
+    ctx.vf_.vkDestroyImage(device, vkImage, nullptr);
+    return getResultFromVkResult(vkResult);
+  }
 
   auto vulkanImage = VulkanImage(ctx,
                                  vkImage,

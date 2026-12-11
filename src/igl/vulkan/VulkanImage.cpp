@@ -522,6 +522,27 @@ void VulkanImage::failInit(VkResult result) {
   allocatedSize = 0;
 }
 
+std::optional<uint32_t> selectAhbMemoryTypeIndex(const VkPhysicalDeviceMemoryProperties& memProps,
+                                                 uint32_t allowedTypeBits,
+                                                 VkImageCreateFlags imageCreateFlags) noexcept {
+  const bool imageIsProtected = (imageCreateFlags & VK_IMAGE_CREATE_PROTECTED_BIT) != 0;
+  std::optional<uint32_t> firstEligibleType;
+  for (uint32_t type = 0; type < memProps.memoryTypeCount && type < VK_MAX_MEMORY_TYPES; ++type) {
+    const VkMemoryPropertyFlags properties = memProps.memoryTypes[type].propertyFlags;
+    const bool memoryIsProtected = (properties & VK_MEMORY_PROPERTY_PROTECTED_BIT) != 0;
+    if ((allowedTypeBits & (1u << type)) == 0 || memoryIsProtected != imageIsProtected) {
+      continue;
+    }
+    if ((properties & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) != 0) {
+      return type;
+    }
+    if (!firstEligibleType) {
+      firstEligibleType = type;
+    }
+  }
+  return firstEligibleType;
+}
+
 #if defined(IGL_ANDROID_HWBUFFER_SUPPORTED)
 VulkanImage::VulkanImage(const VulkanContext& ctx,
                          AHardwareBuffer* hwBuffer,
@@ -619,13 +640,21 @@ VulkanImage::VulkanImage(const VulkanContext& ctx,
     return;
   }
 
+  const std::optional<uint32_t> memoryTypeIndex = selectAhbMemoryTypeIndex(
+      ctx_->memoryProperties, hwBufferProperties.memoryTypeBits, createFlags);
+  if (!memoryTypeIndex) {
+    IGL_LOG_ERROR("VulkanImage (AHB): no eligible memory type (memoryTypeBits 0x%x)\n",
+                  hwBufferProperties.memoryTypeBits);
+    failInit(VK_ERROR_INVALID_EXTERNAL_HANDLE);
+    return;
+  }
+
   const VkMemoryAllocateInfo memoryAllocateInfo = {
       .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
       .pNext = &dedicatedAllocateInfo,
       .allocationSize = hwBufferProperties.allocationSize,
-      .memoryTypeIndex = ivkGetMemoryTypeIndex(ctx_->memoryProperties,
-                                               hwBufferProperties.memoryTypeBits,
-                                               VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)};
+      .memoryTypeIndex = *memoryTypeIndex,
+  };
 
   IGL_LOG_INFO("Imported texture has requirements %d, ends up index %d",
                hwBufferProperties.memoryTypeBits,
