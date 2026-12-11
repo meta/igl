@@ -9,6 +9,7 @@
 
 #include <igl/vulkan/util/TextureFormat.h>
 
+#include <utility>
 #include <igl/vulkan/Common.h>
 #include <igl/vulkan/YcbcrFormat.h>
 
@@ -506,6 +507,116 @@ TEST(TextureFormatUtilTest, formatFeaturesAllowLinearChromaFilter) {
       VK_FORMAT_FEATURE_DISJOINT_BIT;
   ASSERT_FALSE(formatFeaturesAllowLinearChromaFilter(kPowerVrCameraFormat));
   ASSERT_TRUE(formatFeaturesAllowLinearChromaFilter(kPowerVrCameraFormat | kLinear));
+}
+
+namespace {
+constexpr int32_t makeDataSpace(uint32_t standard, uint32_t transfer, uint32_t range) {
+  return static_cast<int32_t>((standard << 16) | (transfer << 22) | (range << 27));
+}
+
+constexpr DataSpaceFields fields(uint32_t standard, uint32_t transfer, uint32_t range) {
+  return {
+      .standard = standard,
+      .transfer = transfer,
+      .range = range,
+  };
+}
+
+constexpr YcbcrModelAndRange modelAndRange(VkSamplerYcbcrModelConversion model,
+                                           VkSamplerYcbcrRange range) {
+  return {
+      .model = model,
+      .range = range,
+  };
+}
+
+// Field values of <android/data_space.h>, written out so a wrong production constant fails.
+constexpr uint32_t kAndroidStandardBT709 = 1;
+constexpr uint32_t kAndroidStandardBT601Lines625 = 2;
+constexpr uint32_t kAndroidStandardBT601Lines525 = 4;
+constexpr uint32_t kAndroidStandardBT2020 = 6;
+constexpr uint32_t kAndroidRangeFull = 1;
+constexpr uint32_t kAndroidRangeLimited = 2;
+
+// ADATASPACE_* values of <android/data_space.h>.
+constexpr int32_t kAndroidBT709 = 281083904;
+constexpr int32_t kAndroidJFIF = 146931712;
+constexpr int32_t kAndroidBT2020ItuPQ = 298188800;
+constexpr int32_t kAndroidBT2020ItuHLG = 302383104;
+
+constexpr VkSamplerYcbcrModelConversion kYcbcrIdentity =
+    VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_IDENTITY;
+constexpr YcbcrModelAndRange kSuggestedNarrow =
+    modelAndRange(kYcbcrIdentity, VK_SAMPLER_YCBCR_RANGE_ITU_NARROW);
+constexpr YcbcrModelAndRange kSuggestedFull =
+    modelAndRange(kYcbcrIdentity, VK_SAMPLER_YCBCR_RANGE_ITU_FULL);
+} // namespace
+
+TEST(TextureFormat, decodeDataSpace) {
+  ASSERT_EQ(fields(0, 0, 0), decodeDataSpace(0));
+  ASSERT_EQ(fields(kAndroidStandardBT709, 3, kAndroidRangeLimited), decodeDataSpace(kAndroidBT709));
+  ASSERT_EQ(fields(kAndroidStandardBT601Lines625, 3, kAndroidRangeFull),
+            decodeDataSpace(kAndroidJFIF));
+  ASSERT_EQ(fields(kAndroidStandardBT2020, 7, kAndroidRangeLimited),
+            decodeDataSpace(kAndroidBT2020ItuPQ));
+  ASSERT_EQ(fields(kAndroidStandardBT2020, 8, kAndroidRangeLimited),
+            decodeDataSpace(kAndroidBT2020ItuHLG));
+  ASSERT_EQ(fields(63, 31, 7), decodeDataSpace(-1));
+}
+
+TEST(TextureFormat, ycbcrModelAndRangeForDataSpaceMapsEachField) {
+  const std::pair<uint32_t, VkSamplerYcbcrModelConversion> kStandards[] = {
+      {kAndroidStandardBT709, VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_709},
+      {kAndroidStandardBT601Lines625, VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_601},
+      {kAndroidStandardBT601Lines525, VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_601},
+      {kAndroidStandardBT2020, VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_2020},
+  };
+  for (const auto& [standard, model] : kStandards) {
+    ASSERT_EQ(modelAndRange(model, VK_SAMPLER_YCBCR_RANGE_ITU_FULL),
+              ycbcrModelAndRangeForDataSpace(makeDataSpace(standard, 0, kAndroidRangeFull),
+                                             kSuggestedNarrow))
+        << standard;
+    ASSERT_EQ(modelAndRange(model, VK_SAMPLER_YCBCR_RANGE_ITU_NARROW),
+              ycbcrModelAndRangeForDataSpace(makeDataSpace(standard, 0, kAndroidRangeLimited),
+                                             kSuggestedFull))
+        << standard;
+  }
+  // The transfer does not change the conversion.
+  const YcbcrModelAndRange kBT2020Narrow = modelAndRange(
+      VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_2020, VK_SAMPLER_YCBCR_RANGE_ITU_NARROW);
+  ASSERT_EQ(kBT2020Narrow, ycbcrModelAndRangeForDataSpace(kAndroidBT2020ItuHLG, kSuggestedFull));
+  ASSERT_EQ(kBT2020Narrow, ycbcrModelAndRangeForDataSpace(kAndroidBT2020ItuPQ, kSuggestedFull));
+}
+
+TEST(TextureFormat, ycbcrModelAndRangeForDataSpaceKeepsUnmappedFields) {
+  constexpr YcbcrModelAndRange kSuggested =
+      modelAndRange(VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_709, VK_SAMPLER_YCBCR_RANGE_ITU_FULL);
+  constexpr YcbcrModelAndRange kNarrow =
+      modelAndRange(kSuggested.model, VK_SAMPLER_YCBCR_RANGE_ITU_NARROW);
+
+  // Unspecified, both unadjusted BT.601 variants, constant-luminance BT.2020, and DCI-P3.
+  for (const uint32_t standard : {0u, 3u, 5u, 7u, 10u}) {
+    ASSERT_EQ(kNarrow,
+              ycbcrModelAndRangeForDataSpace(makeDataSpace(standard, 0, kAndroidRangeLimited),
+                                             kSuggested))
+        << standard;
+  }
+  // Unspecified and extended ranges.
+  for (const uint32_t range : {0u, 3u}) {
+    ASSERT_EQ(
+        modelAndRange(VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_2020, kSuggested.range),
+        ycbcrModelAndRangeForDataSpace(makeDataSpace(kAndroidStandardBT2020, 0, range), kSuggested))
+        << range;
+  }
+  ASSERT_EQ(kSuggested, ycbcrModelAndRangeForDataSpace(0, kSuggested));
+  ASSERT_EQ(kNarrow, ycbcrModelAndRangeForDataSpace(0, kNarrow));
+}
+
+TEST(TextureFormat, ycbcrModelAndRangeForDataSpaceKeepsRgbIdentity) {
+  constexpr YcbcrModelAndRange kRgbIdentity = modelAndRange(
+      VK_SAMPLER_YCBCR_MODEL_CONVERSION_RGB_IDENTITY, VK_SAMPLER_YCBCR_RANGE_ITU_NARROW);
+  ASSERT_EQ(kRgbIdentity, ycbcrModelAndRangeForDataSpace(kAndroidJFIF, kRgbIdentity));
+  ASSERT_EQ(kRgbIdentity, ycbcrModelAndRangeForDataSpace(kAndroidBT2020ItuHLG, kRgbIdentity));
 }
 
 } // namespace igl::vulkan::tests
