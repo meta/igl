@@ -59,6 +59,10 @@ class CommandQueue final : public ICommandQueue {
   SubmitHandle endCommandBuffer(VulkanContext& ctx, CommandBuffer* cmdBuffer, bool present);
 
  private:
+  /// @brief After a submission that Vulkan did not queue: the acquired swapchain image's next use
+  /// transitions it from an undefined layout, since the recording's transitions of it never ran.
+  static void forgetRejectedLayouts(VulkanContext& ctx);
+
   Device& device_;
 
   /// @brief Counter indicating whether or not there is an active command buffer. C

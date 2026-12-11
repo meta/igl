@@ -11,12 +11,17 @@
 
 #include "../util/TestDevice.h"
 
+#include <algorithm>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <iterator>
 #include <map>
 #include <memory>
 #include <set>
 #include <string>
+#include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <vector>
 #include <igl/vulkan/Device.h>
@@ -36,6 +41,23 @@ struct CallTrace {
   VulkanFunctionTable real = {};
   /// What every traced `vkWaitForFences()` answers.
   VkResult waitResult = VK_SUCCESS;
+  /// What the traced calls answer instead of the real call's result, while set: a reset that fails
+  /// does not reach the driver; a failed end does (the command buffer stays resettable).
+  VkResult resetCommandBufferResult = VK_SUCCESS;
+  VkResult resetFencesResult = VK_SUCCESS;
+  /// The number of next traced vkResetCommandBuffer() calls that fail with out of memory, before
+  /// `resetCommandBufferResult` applies again.
+  int failingResets{0};
+  VkResult endResult = VK_SUCCESS;
+  /// For a submission with command buffers. One without any (a fence queued alone, which the pool
+  /// never makes) is recorded and succeeds.
+  VkResult submitResult = VK_SUCCESS;
+  /// The results of the next traced fence waits, oldest first; `waitResult` once it is empty.
+  std::vector<VkResult> waitResults;
+  /// Traced resets and fence waits, counted: a scenario that repeats one of them `kCallLimit`
+  /// times waits for something that cannot happen, and ends the process instead of hanging.
+  int resetCalls{0};
+  int waitCalls{0};
   std::vector<std::string> lines;
   std::map<uint64_t, size_t> commandBuffers;
   std::map<uint64_t, size_t> fences;
@@ -60,6 +82,19 @@ std::string handleName(const std::map<uint64_t, size_t>& names, const char* pref
 
 void record(std::string line) {
   gTrace.lines.push_back(std::move(line));
+}
+
+constexpr int kCallLimit = 100000;
+
+void countTowardTheLimit(int& calls, const char* what) {
+  if (++calls >= kCallLimit) {
+    std::fprintf(stderr,
+                 "FAILURE: %d %s calls: the pool waits for something that cannot happen\n",
+                 calls,
+                 what);
+    std::fflush(stderr);
+    std::_Exit(1);
+  }
 }
 
 VKAPI_ATTR void VKAPI_CALL traceGetDeviceQueue(VkDevice device,
@@ -121,13 +156,22 @@ VKAPI_ATTR VkResult VKAPI_CALL traceBeginCommandBuffer(VkCommandBuffer cb,
 
 VKAPI_ATTR VkResult VKAPI_CALL traceEndCommandBuffer(VkCommandBuffer cb) {
   record("vkEndCommandBuffer " + handleName(gTrace.commandBuffers, "cb", cb));
-  return gTrace.real.vkEndCommandBuffer(cb);
+  const VkResult result = gTrace.real.vkEndCommandBuffer(cb);
+  return gTrace.endResult != VK_SUCCESS ? gTrace.endResult : result;
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL traceResetCommandBuffer(VkCommandBuffer cb,
                                                        VkCommandBufferResetFlags flags) {
   record("vkResetCommandBuffer " + handleName(gTrace.commandBuffers, "cb", cb) +
          " flags=" + std::to_string(flags));
+  countTowardTheLimit(gTrace.resetCalls, "vkResetCommandBuffer");
+  if (gTrace.failingResets > 0) {
+    --gTrace.failingResets;
+    return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  }
+  if (gTrace.resetCommandBufferResult != VK_SUCCESS) {
+    return gTrace.resetCommandBufferResult;
+  }
   return gTrace.real.vkResetCommandBuffer(cb, flags);
 }
 
@@ -139,6 +183,9 @@ VKAPI_ATTR VkResult VKAPI_CALL traceResetFences(VkDevice device,
     line += " " + handleName(gTrace.fences, "fence", fences[i]);
   }
   record(std::move(line));
+  if (gTrace.resetFencesResult != VK_SUCCESS) {
+    return gTrace.resetFencesResult;
+  }
   return gTrace.real.vkResetFences(device, count, fences);
 }
 
@@ -147,19 +194,41 @@ VKAPI_ATTR VkResult VKAPI_CALL traceWaitForFences(VkDevice /*device*/,
                                                   const VkFence* fences,
                                                   VkBool32 waitAll,
                                                   uint64_t timeout) {
+  countTowardTheLimit(gTrace.waitCalls, "vkWaitForFences");
   std::string line = "vkWaitForFences all=" + std::to_string(waitAll) +
                      " timeout=" + (timeout == UINT64_MAX ? "max" : std::to_string(timeout));
   for (uint32_t i = 0; i < count; ++i) {
     line += " " + handleName(gTrace.fences, "fence", fences[i]);
   }
   record(std::move(line));
+  if (!gTrace.waitResults.empty()) {
+    const VkResult result = gTrace.waitResults.front();
+    gTrace.waitResults.erase(gTrace.waitResults.begin());
+    return result;
+  }
   return gTrace.waitResult;
+}
+
+// For the pools over real fences: a submission fails without reaching the driver while
+// `gTrace.submitResult` is set, and reaches it otherwise.
+VKAPI_ATTR VkResult VKAPI_CALL failOrForwardQueueSubmit(VkQueue queue,
+                                                        uint32_t count,
+                                                        const VkSubmitInfo* submits,
+                                                        VkFence fence) {
+  if (gTrace.submitResult != VK_SUCCESS) {
+    return gTrace.submitResult;
+  }
+  return gTrace.real.vkQueueSubmit(queue, count, submits, fence);
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL traceQueueSubmit(VkQueue /*queue*/,
                                                 uint32_t count,
                                                 const VkSubmitInfo* submits,
                                                 VkFence fence) {
+  if (count == 0) {
+    record("vkQueueSubmit no-batch " + handleName(gTrace.fences, "fence", fence));
+    return VK_SUCCESS;
+  }
   for (uint32_t i = 0; i < count; ++i) {
     std::string line = "vkQueueSubmit " +
                        handleName(gTrace.commandBuffers, "cb", submits[i].pCommandBuffers[0]) +
@@ -174,7 +243,7 @@ VKAPI_ATTR VkResult VKAPI_CALL traceQueueSubmit(VkQueue /*queue*/,
     }
     record(std::move(line));
   }
-  return VK_SUCCESS;
+  return gTrace.submitResult;
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL traceQueueSubmit2(VkQueue /*queue*/,
@@ -188,9 +257,17 @@ VKAPI_ATTR VkResult VKAPI_CALL traceQueueSubmit2(VkQueue /*queue*/,
         " " + handleName(gTrace.fences, "fence", fence) +
         " waits=" + std::to_string(submits[i].waitSemaphoreInfoCount) +
         " signals=" + std::to_string(submits[i].signalSemaphoreInfoCount);
+    for (uint32_t w = 0; w < submits[i].waitSemaphoreInfoCount; ++w) {
+      line += " wait:" +
+              handleName(gTrace.semaphores, "sem", submits[i].pWaitSemaphoreInfos[w].semaphore);
+    }
+    for (uint32_t w = 0; w < submits[i].signalSemaphoreInfoCount; ++w) {
+      line += " signal:" +
+              handleName(gTrace.semaphores, "sem", submits[i].pSignalSemaphoreInfos[w].semaphore);
+    }
     record(std::move(line));
   }
-  return VK_SUCCESS;
+  return gTrace.submitResult;
 }
 
 VKAPI_ATTR void VKAPI_CALL traceDestroyFence(VkDevice device,
@@ -258,6 +335,23 @@ struct TracedWaitsSucceedAtScopeEnd {
   TracedWaitsSucceedAtScopeEnd& operator=(const TracedWaitsSucceedAtScopeEnd&) = delete;
   ~TracedWaitsSucceedAtScopeEnd() {
     gTrace.waitResult = VK_SUCCESS;
+  }
+};
+
+/// Makes every traced call succeed again when it goes out of scope. Declared after the pool of a
+/// test, it runs before the pool's destructor.
+struct TracedCallsSucceedAtScopeEnd {
+  TracedCallsSucceedAtScopeEnd() = default;
+  TracedCallsSucceedAtScopeEnd(const TracedCallsSucceedAtScopeEnd&) = delete;
+  TracedCallsSucceedAtScopeEnd& operator=(const TracedCallsSucceedAtScopeEnd&) = delete;
+  ~TracedCallsSucceedAtScopeEnd() noexcept {
+    gTrace.waitResult = VK_SUCCESS;
+    gTrace.resetCommandBufferResult = VK_SUCCESS;
+    gTrace.resetFencesResult = VK_SUCCESS;
+    gTrace.endResult = VK_SUCCESS;
+    gTrace.submitResult = VK_SUCCESS;
+    gTrace.waitResults.clear();
+    gTrace.failingResets = 0;
   }
 };
 
@@ -407,6 +501,10 @@ class VulkanImmediateCommandsTest : public ::testing::Test {
       return "Encoding";
     case Commands::RowState::Submitted:
       return "Submitted";
+    case Commands::RowState::Quarantined:
+      return "Quarantined";
+    case Commands::RowState::NeverSignaled:
+      return "NeverSignaled";
     }
     return "?";
   }
@@ -424,6 +522,64 @@ class VulkanImmediateCommandsTest : public ::testing::Test {
   /// pool's destructor waiting for a fence that no submission will ever signal.
   static void freeRow(Commands& commands, uint32_t row) {
     commands.setRowState(commands.buffers_[row], Commands::RowState::Free);
+  }
+
+  static uint32_t availableRows(const Commands& commands) {
+    return commands.numAvailableCommandBuffers_;
+  }
+
+  static VkResult lastSubmitResult(const Commands& commands) {
+    return commands.lastSubmitResult_;
+  }
+
+  static size_t unqueuedFences(const Commands& commands) {
+    return static_cast<size_t>(std::count_if(
+        commands.unqueuedFences_.begin(), commands.unqueuedFences_.end(), [](VkFence fence) {
+          return fence != VK_NULL_HANDLE;
+        }));
+  }
+
+  // Signals the fence of `row` for real: a submission without command buffers queues only it.
+  static void signalRowFence(const Commands& commands, VkDevice device, uint32_t row) {
+    const VkFence fence = commands.buffers_[row].fence.vkFence_;
+    ASSERT_EQ(gTrace.real.vkQueueSubmit(commands.queue_, 0, nullptr, fence), VK_SUCCESS);
+    ASSERT_EQ(gTrace.real.vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX), VK_SUCCESS);
+  }
+
+  static VkFence rowFence(const Commands& commands, uint32_t row) {
+    return commands.buffers_[row].fence.vkFence_;
+  }
+
+  static bool isRejectedAfterEarlierWorkDone(const Commands& commands,
+                                             Commands::SubmitHandle handle) {
+    return commands.isRejectedAfterEarlierWorkDone(handle);
+  }
+
+  /// A pool whose submissions, fence waits and fence resets reach the driver; only command buffer
+  /// resets and submissions fail on request (`gTrace.resetCommandBufferResult`,
+  /// `gTrace.submitResult`).
+  [[nodiscard]] std::unique_ptr<Commands> realFencePool() {
+    std::ignore = tracedTable(getVulkanContext().vf_);
+    realFenceTable_ = getVulkanContext().vf_;
+    realFenceTable_.vkResetCommandBuffer = traceResetCommandBuffer;
+    realFenceTable_.vkQueueSubmit = failOrForwardQueueSubmit;
+    return tracedPool(realFenceTable_, false);
+  }
+  VulkanFunctionTable realFenceTable_ = {};
+
+  /// A pool over the traced function table, with nothing traced yet but its own calls.
+  [[nodiscard]] std::unique_ptr<Commands> tracedPool(const VulkanFunctionTable& vf,
+                                                     bool synchronization2) {
+    auto& ctx = getVulkanContext();
+    auto commands = std::make_unique<Commands>(vf,
+                                               ctx.getVkDevice(),
+                                               ctx.deviceQueues_.graphicsQueueFamilyIndex,
+                                               false,
+                                               synchronization2,
+                                               synchronization2,
+                                               "Failure test");
+    gTrace.lines.clear();
+    return commands;
   }
 
   static bool rowAgrees(const Commands& commands, uint32_t row) {
@@ -1463,6 +1619,620 @@ TEST_F(VulkanImmediateCommandsTest, InjectedSemaphoreSubmitCallTraceIsUnchanged)
       "vkWaitForFences all=1 timeout=0 fence0",
   };
   EXPECT_EQ(gTrace.lines, expected) << joinLines(gTrace.lines);
+}
+
+// A command buffer reset that fails after the row's submission completed keeps the row out of the
+// pool: it is not freed, its fence is not reset, and later acquisitions take other rows.
+TEST_F(VulkanImmediateCommandsTest, AFailedCommandBufferResetQuarantinesTheRow) {
+  const VulkanFunctionTable vf = tracedTable(getVulkanContext().vf_);
+  const auto commands = tracedPool(vf, false);
+  const TracedCallsSucceedAtScopeEnd succeed;
+  const auto handle = commands->submit(commands->acquire());
+  gTrace.lines.clear();
+
+  gTrace.resetCommandBufferResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  commands->waitAll();
+  gTrace.resetCommandBufferResult = VK_SUCCESS;
+  const std::vector<std::string> expected = {
+      "vkWaitForFences all=1 timeout=max fence0",
+      "vkWaitForFences all=1 timeout=0 fence0",
+      "vkResetCommandBuffer cb0 flags=0",
+      // the fence is reset whatever the command buffer reset's result
+      "vkResetFences fence0",
+  };
+  EXPECT_EQ(gTrace.lines, expected) << joinLines(gTrace.lines);
+  EXPECT_STREQ(rowState(*commands, handle.bufferIndex), "Quarantined");
+  EXPECT_EQ(availableRows(*commands), Commands::kMaxCommandBuffers - 1);
+  // The completed handle reads ready without a fence poll: a poll of the traced fence would answer
+  // pending here (over a real fence, the reset fence never signals again;
+  // `ACompletedSubmissionStaysReadyWhenItsRowIsQuarantined` runs that case).
+  gTrace.waitResult = VK_TIMEOUT;
+  gTrace.lines.clear();
+  EXPECT_TRUE(commands->isReady(handle));
+  EXPECT_TRUE(gTrace.lines.empty()) << joinLines(gTrace.lines);
+  gTrace.waitResult = VK_SUCCESS;
+  EXPECT_FALSE(commands->isDeviceLost());
+
+  // A quarantined row is never waited on again.
+  gTrace.lines.clear();
+  commands->waitAll();
+  EXPECT_TRUE(gTrace.lines.empty()) << joinLines(gTrace.lines);
+
+  const auto& next = commands->acquire();
+  EXPECT_NE(next.handle.bufferIndex, handle.bufferIndex);
+  commands->discard(next);
+}
+
+// Over real fences: a completed submission whose command buffer reset fails while its fence reset
+// succeeds (the fence is then unsignaled) is quarantined, and its handle still reads ready without
+// a fence poll, as on master once the row is freed; a bounded wait returns at once.
+TEST_F(VulkanImmediateCommandsTest, ACompletedSubmissionStaysReadyWhenItsRowIsQuarantined) {
+  const auto commands = realFencePool();
+  const TracedCallsSucceedAtScopeEnd succeed;
+  const VkDevice device = getVulkanContext().getVkDevice();
+  const auto completed = commands->submit(commands->acquire());
+  gTrace.resetCommandBufferResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  commands->waitAll();
+  gTrace.resetCommandBufferResult = VK_SUCCESS;
+  ASSERT_STREQ(rowState(*commands, completed.bufferIndex), "Quarantined");
+  ASSERT_EQ(gTrace.real.vkGetFenceStatus(device, rowFence(*commands, completed.bufferIndex)),
+            VK_NOT_READY);
+
+  EXPECT_TRUE(commands->isReady(completed));
+  EXPECT_EQ(commands->wait(completed, 1'000'000), VK_SUCCESS);
+  EXPECT_EQ(commands->getVkFenceFromSubmitHandle(completed), VK_NULL_HANDLE);
+}
+
+// Over real fences: a rejected submission published after a completed one whose row was then
+// quarantined (its fence reset, so it never signals again). The rejected handle never reads ready,
+// the deferred-deletion check finds the earlier work done, and a wait on the rejected handle
+// returns at once with VK_ERROR_UNKNOWN instead of waiting on the earlier row's reset fence.
+TEST_F(VulkanImmediateCommandsTest,
+       AWaitOnARejectedSubmissionAfterAQuarantinedCompletedOneReturns) {
+  const auto commands = realFencePool();
+  const TracedCallsSucceedAtScopeEnd succeed;
+  const auto completed = commands->submit(commands->acquire());
+  gTrace.resetCommandBufferResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  commands->waitAll();
+  gTrace.resetCommandBufferResult = VK_SUCCESS;
+  ASSERT_STREQ(rowState(*commands, completed.bufferIndex), "Quarantined");
+
+  gTrace.submitResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  const auto rejected = commands->submit(commands->acquire());
+  gTrace.submitResult = VK_SUCCESS;
+  ASSERT_STREQ(rowState(*commands, rejected.bufferIndex), "NeverSignaled");
+
+  EXPECT_FALSE(commands->isReady(rejected));
+  EXPECT_TRUE(isRejectedAfterEarlierWorkDone(*commands, rejected));
+  EXPECT_EQ(commands->wait(rejected, 1'000'000), VK_ERROR_UNKNOWN);
+}
+
+TEST_F(VulkanImmediateCommandsTest, AFailedFenceResetQuarantinesTheRow) {
+  const VulkanFunctionTable vf = tracedTable(getVulkanContext().vf_);
+  const auto commands = tracedPool(vf, false);
+  const TracedCallsSucceedAtScopeEnd succeed;
+  const auto handle = commands->submit(commands->acquire());
+  gTrace.lines.clear();
+
+  gTrace.resetFencesResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  commands->waitAll();
+  gTrace.resetFencesResult = VK_SUCCESS;
+  const std::vector<std::string> expected = {
+      "vkWaitForFences all=1 timeout=max fence0",
+      "vkWaitForFences all=1 timeout=0 fence0",
+      "vkResetCommandBuffer cb0 flags=0",
+      "vkResetFences fence0",
+  };
+  EXPECT_EQ(gTrace.lines, expected) << joinLines(gTrace.lines);
+  EXPECT_STREQ(rowState(*commands, handle.bufferIndex), "Quarantined");
+  EXPECT_EQ(availableRows(*commands), Commands::kMaxCommandBuffers - 1);
+
+  const auto& next = commands->acquire();
+  EXPECT_NE(next.handle.bufferIndex, handle.bufferIndex);
+  commands->discard(next);
+}
+
+// With every row quarantined on a live device, an acquisition keeps resetting the quarantined rows
+// again until one reset succeeds, as master's acquisition keeps purging until a row becomes free;
+// it reports no device loss.
+TEST_F(VulkanImmediateCommandsTest, AnAcquisitionKeepsResettingQuarantinedRowsUntilOneSucceeds) {
+  const VulkanFunctionTable vf = tracedTable(getVulkanContext().vf_);
+  const auto commands = tracedPool(vf, false);
+  const TracedCallsSucceedAtScopeEnd succeed;
+  for (uint32_t i = 0; i < Commands::kMaxCommandBuffers; ++i) {
+    std::ignore = commands->submit(commands->acquire());
+  }
+  gTrace.resetCommandBufferResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  commands->waitAll();
+  gTrace.resetCommandBufferResult = VK_SUCCESS;
+  ASSERT_EQ(availableRows(*commands), 0u);
+  // Two full rounds of failing resets, then three more failures.
+  constexpr int kFailures = 2 * static_cast<int>(Commands::kMaxCommandBuffers) + 3;
+  gTrace.failingResets = kFailures;
+  gTrace.lines.clear();
+
+  const auto& wrapper = commands->acquire();
+  EXPECT_EQ(std::count_if(
+                gTrace.lines.begin(),
+                gTrace.lines.end(),
+                [](const std::string& line) { return line.rfind("vkResetCommandBuffer", 0) == 0; }),
+            kFailures + 1)
+      << joinLines(gTrace.lines);
+  EXPECT_EQ(wrapper.handle.bufferIndex, 3u);
+  EXPECT_FALSE(commands->isDeviceLost());
+  commands->discard(wrapper);
+}
+
+// One row is quarantined (its reset failed after its fence signaled) and every other row is still
+// submitted and running: the acquisition resets the quarantined row again and uses it instead of
+// waiting for the others. Were it to wait, the traced fence waits would end the process at their
+// call limit.
+TEST_F(VulkanImmediateCommandsTest, AQuarantinedRowIsReclaimedWhileOtherRowsAreSubmitted) {
+  const VulkanFunctionTable vf = tracedTable(getVulkanContext().vf_);
+  const auto commands = tracedPool(vf, false);
+  const TracedCallsSucceedAtScopeEnd succeed;
+  for (uint32_t i = 0; i < Commands::kMaxCommandBuffers; ++i) {
+    std::ignore = commands->submit(commands->acquire());
+  }
+  // The first purge finds row 0 done, fails its reset, and finds every other row running.
+  gTrace.waitResults.assign(Commands::kMaxCommandBuffers, VK_TIMEOUT);
+  gTrace.waitResults.front() = VK_SUCCESS;
+  gTrace.waitResult = VK_TIMEOUT;
+  gTrace.failingResets = 1;
+  gTrace.lines.clear();
+
+  const auto& wrapper = commands->acquire();
+  EXPECT_EQ(wrapper.handle.bufferIndex, 0u);
+  EXPECT_FALSE(commands->isDeviceLost());
+  for (uint32_t row = 1; row < Commands::kMaxCommandBuffers; ++row) {
+    EXPECT_STREQ(rowState(*commands, row), "Submitted") << row;
+  }
+  gTrace.waitResult = VK_SUCCESS;
+  commands->discard(wrapper);
+}
+
+// One row is quarantined, the device is lost, every other row stays submitted (a lost device's
+// fences only report the loss) and the quarantined row's reset keeps failing: the acquisition puts
+// the quarantined row back in the pool despite its reset failing, as master freed it, instead of
+// waiting for ever. Were it to wait, the traced fence waits would end the process at their call
+// limit.
+TEST_F(VulkanImmediateCommandsTest, AQuarantinedRowIsReturnedOnALostDevice) {
+  const VulkanFunctionTable vf = tracedTable(getVulkanContext().vf_);
+  const auto commands = tracedPool(vf, false);
+  const TracedCallsSucceedAtScopeEnd succeed;
+  for (uint32_t i = 0; i < Commands::kMaxCommandBuffers; ++i) {
+    std::ignore = commands->submit(commands->acquire());
+  }
+  // The first purge finds row 0 done and fails its reset; every later fence wait reports the loss.
+  gTrace.waitResults.assign(1, VK_SUCCESS);
+  gTrace.waitResult = VK_ERROR_DEVICE_LOST;
+  gTrace.resetCommandBufferResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  gTrace.lines.clear();
+
+  const auto& wrapper = commands->acquire();
+  EXPECT_EQ(wrapper.handle.bufferIndex, 0u);
+  EXPECT_TRUE(commands->isDeviceLost());
+  gTrace.resetCommandBufferResult = VK_SUCCESS;
+  gTrace.waitResult = VK_SUCCESS;
+  commands->discard(wrapper);
+}
+
+namespace {
+// Every command buffer reset keeps failing while fence resets succeed, and nothing is submitted:
+// after the bound, the reused row's fence, which its completed submission had signaled, is
+// unsignaled (the driver reports it not ready), so the new submission's fence does not read
+// signaled before it runs.
+TEST_F(VulkanImmediateCommandsTest, AReusedRowWhoseCommandBufferResetKeepsFailingHasAResetFence) {
+  const VulkanFunctionTable vf = tracedTable(getVulkanContext().vf_);
+  const auto commands = tracedPool(vf, false);
+  const TracedCallsSucceedAtScopeEnd succeed;
+  const VkDevice device = getVulkanContext().getVkDevice();
+  for (uint32_t i = 0; i < Commands::kMaxCommandBuffers; ++i) {
+    std::ignore = commands->submit(commands->acquire());
+  }
+  // The traced submissions do not reach the device: signal each row's fence for real, as the
+  // completed submissions would have.
+  for (uint32_t row = 0; row < Commands::kMaxCommandBuffers; ++row) {
+    ASSERT_NO_FATAL_FAILURE(signalRowFence(*commands, device, row));
+  }
+  gTrace.resetCommandBufferResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  commands->waitAll();
+  ASSERT_EQ(availableRows(*commands), 0u);
+
+  const auto& wrapper = commands->acquire();
+  EXPECT_FALSE(commands->isDeviceLost());
+  EXPECT_EQ(gTrace.real.vkGetFenceStatus(device, rowFence(*commands, wrapper.handle.bufferIndex)),
+            VK_NOT_READY);
+  gTrace.resetCommandBufferResult = VK_SUCCESS;
+  commands->discard(wrapper);
+}
+
+// Counts the warnings that a reused row's fence may read signaled, while installed.
+int gSignaledFenceLogs = 0;
+int countSignaledFenceLogs(IGLLogLevel /*level*/, const char* IGL_RESTRICT format, va_list /*ap*/) {
+  if (std::string_view(format).find("the reused row's fence may read signaled") !=
+      std::string_view::npos) {
+    ++gSignaledFenceLogs;
+  }
+  return 0;
+}
+
+// Every command buffer and fence reset fails: after the bound a row whose fence is still signaled
+// is reused, as master did, and that is logged once. Given back unsubmitted (`discard()`) with its
+// command buffer reset failing again, the row keeps its fence reset pending: once fence resets
+// succeed, the reclaim resets that fence, so the next reuse hands out an unsignaled fence (the
+// driver reports it not ready), not the signaled one.
+TEST_F(VulkanImmediateCommandsTest, ADiscardedReusedRowKeepsItsPendingFenceReset) {
+  const VulkanFunctionTable vf = tracedTable(getVulkanContext().vf_);
+  const auto commands = tracedPool(vf, false);
+  const TracedCallsSucceedAtScopeEnd succeed;
+  const VkDevice device = getVulkanContext().getVkDevice();
+  for (uint32_t i = 0; i < Commands::kMaxCommandBuffers; ++i) {
+    std::ignore = commands->submit(commands->acquire());
+  }
+  for (uint32_t row = 0; row < Commands::kMaxCommandBuffers; ++row) {
+    ASSERT_NO_FATAL_FAILURE(signalRowFence(*commands, device, row));
+  }
+  gTrace.resetCommandBufferResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  gTrace.resetFencesResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  commands->waitAll();
+  ASSERT_EQ(availableRows(*commands), 0u);
+  const IGLLogHandlerFunc previous = IGLLogGetHandler();
+  IGLLogSetHandler(countSignaledFenceLogs);
+  gSignaledFenceLogs = 0;
+
+  const auto& first = commands->acquire();
+  const uint32_t row = first.handle.bufferIndex;
+  EXPECT_EQ(gTrace.real.vkGetFenceStatus(device, rowFence(*commands, row)), VK_SUCCESS);
+  commands->discard(first);
+  ASSERT_STREQ(rowState(*commands, row), "Quarantined");
+
+  // Fence resets work again; command buffer resets still fail.
+  gTrace.resetFencesResult = VK_SUCCESS;
+  const auto& second = commands->acquire();
+  IGLLogSetHandler(previous);
+  EXPECT_EQ(gSignaledFenceLogs, 1);
+  EXPECT_EQ(second.handle.bufferIndex, row);
+  EXPECT_EQ(gTrace.real.vkGetFenceStatus(device, rowFence(*commands, second.handle.bufferIndex)),
+            VK_NOT_READY);
+  gTrace.resetCommandBufferResult = VK_SUCCESS;
+  commands->discard(second);
+}
+
+// Counts the error lines that say a quarantined row is reused, while installed.
+int gReusedRowLogs = 0;
+int countReusedRowLogs(IGLLogLevel /*level*/, const char* IGL_RESTRICT format, va_list /*ap*/) {
+  if (std::string_view(format).find("a quarantined row is reused") != std::string_view::npos) {
+    ++gReusedRowLogs;
+  }
+  return 0;
+}
+} // namespace
+
+// Every row is quarantined, none is submitted, and every reset keeps failing on a live device: the
+// acquisition retries for `kMaxQuarantineReclaimRounds` turns, then reuses a quarantined row as
+// master freed it, and says so once (twice in a row here). Without the bound the traced resets end
+// the process at their call limit.
+TEST_F(VulkanImmediateCommandsTest, PersistentResetFailuresFallBackToReusingAQuarantinedRow) {
+  const VulkanFunctionTable vf = tracedTable(getVulkanContext().vf_);
+  const auto commands = tracedPool(vf, false);
+  const TracedCallsSucceedAtScopeEnd succeed;
+  for (uint32_t i = 0; i < Commands::kMaxCommandBuffers; ++i) {
+    std::ignore = commands->submit(commands->acquire());
+  }
+  gTrace.resetCommandBufferResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  commands->waitAll();
+  ASSERT_EQ(availableRows(*commands), 0u);
+  const IGLLogHandlerFunc previous = IGLLogGetHandler();
+  IGLLogSetHandler(countReusedRowLogs);
+  gReusedRowLogs = 0;
+
+  const auto& first = commands->acquire();
+  EXPECT_FALSE(commands->isDeviceLost());
+  const uint32_t firstRow = first.handle.bufferIndex;
+  commands->discard(first);
+  // the discard's reset fails too: the row is quarantined again, and the next acquisition reuses
+  // a quarantined row the same way
+  const auto& second = commands->acquire();
+  IGLLogSetHandler(previous);
+  EXPECT_EQ(gReusedRowLogs, 1);
+  EXPECT_LT(firstRow, Commands::kMaxCommandBuffers);
+  gTrace.resetCommandBufferResult = VK_SUCCESS;
+  commands->discard(second);
+}
+
+// With every row quarantined, an acquisition first resets one again; when that works the row is
+// used as usual and the device is not reported lost.
+TEST_F(VulkanImmediateCommandsTest, AnExhaustedAcquireRecoversAQuarantinedRowBeforeAnyWait) {
+  const VulkanFunctionTable vf = tracedTable(getVulkanContext().vf_);
+  const auto commands = tracedPool(vf, false);
+  const TracedCallsSucceedAtScopeEnd succeed;
+  for (uint32_t i = 0; i < Commands::kMaxCommandBuffers; ++i) {
+    std::ignore = commands->submit(commands->acquire());
+  }
+  gTrace.resetCommandBufferResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  commands->waitAll();
+  gTrace.resetCommandBufferResult = VK_SUCCESS;
+  ASSERT_EQ(availableRows(*commands), 0u);
+  gTrace.lines.clear();
+
+  const auto handle = commands->submit(commands->acquire());
+  EXPECT_FALSE(commands->isDeviceLost());
+  EXPECT_EQ(lastSubmitResult(*commands), VK_SUCCESS);
+  const std::vector<std::string> expected = {
+      // only the reset that failed is retried: the fence was reset when the row was quarantined
+      "vkResetCommandBuffer cb0 flags=0",
+      "vkBeginCommandBuffer cb0 flags=1",
+      "vkEndCommandBuffer cb0",
+      "vkQueueSubmit cb0 fence0 waits=1 signals=1 wait:sem31 signal:sem0",
+  };
+  EXPECT_EQ(gTrace.lines, expected) << joinLines(gTrace.lines);
+  EXPECT_STREQ(rowState(*commands, handle.bufferIndex), "Submitted");
+}
+
+// A discarded recording whose command buffer cannot be reset: its row is kept out of the pool, and
+// its handle, whose fence was never submitted, reads as recycled without a fence poll, so a wait on
+// it returns at once instead of waiting for a fence that never signals.
+TEST_F(VulkanImmediateCommandsTest, AFailedResetOfADiscardedRecordingRetiresItsHandle) {
+  const VulkanFunctionTable vf = tracedTable(getVulkanContext().vf_);
+  const auto commands = tracedPool(vf, false);
+  const TracedCallsSucceedAtScopeEnd succeed;
+  const auto& wrapper = commands->acquire();
+  const auto handle = wrapper.handle;
+  gTrace.resetCommandBufferResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  commands->discard(wrapper);
+  gTrace.resetCommandBufferResult = VK_SUCCESS;
+  ASSERT_STREQ(rowState(*commands, handle.bufferIndex), "Quarantined");
+
+  // Were the fence polled, it would never signal.
+  gTrace.waitResult = VK_TIMEOUT;
+  gTrace.lines.clear();
+  EXPECT_TRUE(commands->isReady(handle));
+  EXPECT_EQ(commands->wait(handle, UINT64_MAX), VK_SUCCESS);
+  EXPECT_EQ(commands->getVkFenceFromSubmitHandle(handle), VK_NULL_HANDLE);
+  EXPECT_TRUE(gTrace.lines.empty()) << joinLines(gTrace.lines);
+}
+
+// The same for a recording given back with `release()` while another one is the current recording.
+TEST_F(VulkanImmediateCommandsTest, AFailedResetOfAReleasedRecordingRetiresItsHandle) {
+  const VulkanFunctionTable vf = tracedTable(getVulkanContext().vf_);
+  const auto commands = tracedPool(vf, false);
+  const TracedCallsSucceedAtScopeEnd succeed;
+  const auto& released = commands->acquire();
+  const auto handle = released.handle;
+  const auto& current = commands->acquire();
+  gTrace.resetCommandBufferResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  commands->release(released);
+  gTrace.resetCommandBufferResult = VK_SUCCESS;
+  ASSERT_STREQ(rowState(*commands, handle.bufferIndex), "Quarantined");
+
+  gTrace.waitResult = VK_TIMEOUT;
+  gTrace.lines.clear();
+  EXPECT_TRUE(commands->isReady(handle));
+  EXPECT_EQ(commands->wait(handle, UINT64_MAX), VK_SUCCESS);
+  EXPECT_EQ(commands->getVkFenceFromSubmitHandle(handle), VK_NULL_HANDLE);
+  EXPECT_TRUE(gTrace.lines.empty()) << joinLines(gTrace.lines);
+  gTrace.waitResult = VK_SUCCESS;
+  commands->discard(current);
+}
+
+// Releasing the current recording when its reset fails: it stops being the next submission, so what
+// `VulkanContext::deferredTask()` keys a task to afterwards (`getNextSubmitHandle()`) is the last
+// published submission, which is not ready while that work runs, not the abandoned handle, which
+// reads ready.
+TEST_F(VulkanImmediateCommandsTest,
+       AFailedResetOfTheCurrentRecordingStopsItBeingTheNextSubmission) {
+  const VulkanFunctionTable vf = tracedTable(getVulkanContext().vf_);
+  const auto commands = tracedPool(vf, false);
+  const TracedCallsSucceedAtScopeEnd succeed;
+  const auto published = commands->submit(commands->acquire());
+  const auto& released = commands->acquire();
+  ASSERT_EQ(commands->getNextSubmitHandle(), released.handle);
+  gTrace.resetCommandBufferResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  commands->release(released);
+  gTrace.resetCommandBufferResult = VK_SUCCESS;
+
+  const auto key = commands->getNextSubmitHandle();
+  EXPECT_EQ(key, published);
+  // the published submission still runs
+  gTrace.waitResult = VK_TIMEOUT;
+  EXPECT_FALSE(commands->isReady(key));
+  gTrace.waitResult = VK_SUCCESS;
+  EXPECT_TRUE(commands->isReady(key));
+}
+
+// A recording whose vkEndCommandBuffer() fails is not submitted, its fence included: its chain
+// semaphore and its handle are not what later work depends on, its injected semaphores are dropped,
+// and its row never returns to the pool.
+TEST_F(VulkanImmediateCommandsTest, AFailedEndIsNotSubmittedAndNothingLaterWaitsOnIt) {
+  const VulkanFunctionTable vf = tracedTable(getVulkanContext().vf_);
+  const auto commands = tracedPool(vf, false);
+  const TracedCallsSucceedAtScopeEnd succeed;
+  const auto first = commands->submit(commands->acquire());
+  const VkSemaphore firstChain = lastSubmitSemaphore(*commands);
+  // NOLINTNEXTLINE(performance-no-int-to-ptr)
+  const auto injected = reinterpret_cast<VkSemaphore>(static_cast<uintptr_t>(0x10));
+  ASSERT_TRUE(commands->waitSemaphore(injected, 0));
+  gTrace.lines.clear();
+
+  gTrace.endResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  const auto failed = commands->submit(commands->acquire());
+  gTrace.endResult = VK_SUCCESS;
+  EXPECT_FALSE(failed.empty());
+  EXPECT_EQ(lastSubmitResult(*commands), VK_ERROR_OUT_OF_DEVICE_MEMORY);
+  EXPECT_EQ(lastSubmitSemaphore(*commands), firstChain);
+  EXPECT_EQ(commands->getLastSubmitHandle(), first);
+  EXPECT_FALSE(commands->hasPendingInjectedSemaphores());
+  EXPECT_STREQ(rowState(*commands, failed.bufferIndex), "NeverSignaled");
+
+  std::ignore = commands->submit(commands->acquire());
+  const std::vector<std::string> expected = {
+      "vkBeginCommandBuffer cb1 flags=1",
+      "vkEndCommandBuffer cb1",
+      "vkBeginCommandBuffer cb2 flags=1",
+      "vkEndCommandBuffer cb2",
+      "vkQueueSubmit cb2 fence2 waits=1 signals=1 wait:sem0 signal:sem2",
+  };
+  EXPECT_EQ(gTrace.lines, expected) << joinLines(gTrace.lines);
+
+  commands->waitAll();
+  EXPECT_STREQ(rowState(*commands, failed.bufferIndex), "NeverSignaled");
+  EXPECT_FALSE(commands->isReady(failed));
+}
+
+// An out-of-memory vkQueueSubmit*() queued nothing: as for a failed end, nothing later waits on its
+// semaphores, nothing more is queued for it, and its row never returns to the pool.
+TEST_F(VulkanImmediateCommandsTest, AnOutOfMemorySubmitPublishesNothingAndItsRowIsNeverReused) {
+  for (const bool synchronization2 : {false, true}) {
+    const VulkanFunctionTable vf = tracedTable(getVulkanContext().vf_);
+    const auto commands = tracedPool(vf, synchronization2);
+    const TracedCallsSucceedAtScopeEnd succeed;
+    std::ignore = commands->submit(commands->acquire());
+    const VkSemaphore firstChain = lastSubmitSemaphore(*commands);
+    gTrace.lines.clear();
+
+    gTrace.submitResult = VK_ERROR_OUT_OF_HOST_MEMORY;
+    const auto failed = commands->submit(commands->acquire());
+    gTrace.submitResult = VK_SUCCESS;
+    EXPECT_EQ(lastSubmitResult(*commands), VK_ERROR_OUT_OF_HOST_MEMORY);
+    EXPECT_EQ(lastSubmitSemaphore(*commands), firstChain);
+    EXPECT_FALSE(commands->isDeviceLost());
+
+    std::ignore = commands->submit(commands->acquire());
+    const std::string submit = synchronization2 ? "vkQueueSubmit2KHR" : "vkQueueSubmit";
+    const std::vector<std::string> expected = {
+        "vkBeginCommandBuffer cb1 flags=1",
+        "vkEndCommandBuffer cb1",
+        submit + " cb1 fence1 waits=1 signals=1 wait:sem0 signal:sem1",
+        "vkBeginCommandBuffer cb2 flags=1",
+        "vkEndCommandBuffer cb2",
+        submit + " cb2 fence2 waits=1 signals=1 wait:sem0 signal:sem2",
+    };
+    EXPECT_EQ(gTrace.lines, expected) << "synchronization2: " << synchronization2 << "\n"
+                                      << joinLines(gTrace.lines);
+
+    commands->waitAll();
+    EXPECT_STREQ(rowState(*commands, failed.bufferIndex), "NeverSignaled");
+    EXPECT_FALSE(commands->isReady(failed));
+  }
+}
+
+// An out-of-memory submission: nothing of it was queued, its fence included. Its handle never reads
+// ready, a wait on it with no earlier submission returns at once without a fence wait, its fence is
+// never handed out, and the row stays out of the pool.
+TEST_F(VulkanImmediateCommandsTest, AFailedSubmitIsNeverReadyOrReused) {
+  const VulkanFunctionTable vf = tracedTable(getVulkanContext().vf_);
+  const auto commands = tracedPool(vf, false);
+  const TracedCallsSucceedAtScopeEnd succeed;
+  gTrace.submitResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  const auto failed = commands->submit(commands->acquire());
+  gTrace.submitResult = VK_SUCCESS;
+  EXPECT_STREQ(rowState(*commands, failed.bufferIndex), "NeverSignaled");
+  EXPECT_EQ(lastSubmitSemaphore(*commands), VK_NULL_HANDLE);
+  EXPECT_TRUE(commands->getLastSubmitHandle().empty());
+  EXPECT_EQ(availableRows(*commands), Commands::kMaxCommandBuffers - 1);
+  // The row keeps no fence: the pool holds it, never queued, until it is destroyed.
+  EXPECT_EQ(unqueuedFences(*commands), 1u);
+
+  gTrace.lines.clear();
+  EXPECT_FALSE(commands->isReady(failed));
+  // No submission was published before it, so there is no earlier work to wait for.
+  EXPECT_EQ(commands->wait(failed, 1'000'000), VK_ERROR_UNKNOWN);
+  EXPECT_EQ(commands->getVkFenceFromSubmitHandle(failed), VK_NULL_HANDLE);
+  commands->waitAll();
+  // Nothing touches a fence of it.
+  EXPECT_TRUE(gTrace.lines.empty()) << joinLines(gTrace.lines);
+  EXPECT_STREQ(rowState(*commands, failed.bufferIndex), "NeverSignaled");
+}
+
+// A wait on a handle whose fence never signals waits for the submission published before it
+// (positive completion of all earlier work on the queue, which may use what the failed recording
+// used) and then says the submission never completes; a timeout of that wait is returned as is. The
+// handle never reads ready, before or after that work.
+TEST_F(VulkanImmediateCommandsTest, AWaitOnAHandleWhoseFenceNeverSignalsWaitsForTheEarlierWork) {
+  const VulkanFunctionTable vf = tracedTable(getVulkanContext().vf_);
+  const auto commands = tracedPool(vf, false);
+  const TracedCallsSucceedAtScopeEnd succeed;
+  const auto accepted = commands->submit(commands->acquire());
+  gTrace.submitResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  const auto failed = commands->submit(commands->acquire());
+  gTrace.submitResult = VK_SUCCESS;
+  ASSERT_STREQ(rowState(*commands, failed.bufferIndex), "NeverSignaled");
+  ASSERT_EQ(commands->getLastSubmitHandle(), accepted);
+
+  gTrace.waitResult = VK_TIMEOUT;
+  gTrace.lines.clear();
+  EXPECT_EQ(commands->wait(failed, 5), VK_TIMEOUT);
+  const std::vector<std::string> timedOut = {"vkWaitForFences all=1 timeout=5 fence0"};
+  EXPECT_EQ(gTrace.lines, timedOut) << joinLines(gTrace.lines);
+  EXPECT_FALSE(commands->isReady(failed));
+
+  gTrace.waitResult = VK_SUCCESS;
+  gTrace.lines.clear();
+  EXPECT_EQ(commands->wait(failed, 5), VK_ERROR_UNKNOWN);
+  ASSERT_FALSE(gTrace.lines.empty());
+  EXPECT_EQ(gTrace.lines.front(), "vkWaitForFences all=1 timeout=5 fence0")
+      << joinLines(gTrace.lines);
+  EXPECT_TRUE(commands->isReady(accepted));
+  EXPECT_FALSE(commands->isReady(failed));
+}
+
+// The fence of a failed submission, never queued, is destroyed once by the pool's destructor,
+// before its other objects, with no idle wait.
+TEST_F(VulkanImmediateCommandsTest, TheFenceOfAFailedSubmitIsDestroyedOnceWithThePool) {
+  const VulkanFunctionTable vf = tracedTable(getVulkanContext().vf_);
+  auto commands = tracedPool(vf, false);
+  const TracedCallsSucceedAtScopeEnd succeed;
+  gTrace.submitResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  const auto failed = commands->submit(commands->acquire());
+  gTrace.submitResult = VK_SUCCESS;
+  EXPECT_STREQ(rowState(*commands, failed.bufferIndex), "NeverSignaled");
+  EXPECT_EQ(commands->getVkFenceFromSubmitHandle(failed), VK_NULL_HANDLE);
+  EXPECT_EQ(unqueuedFences(*commands), 1u);
+
+  gTrace.lines.clear();
+  commands.reset();
+  const std::string fence = "vkDestroyFence fence" + std::to_string(failed.bufferIndex);
+  const auto destroyed = std::find(gTrace.lines.begin(), gTrace.lines.end(), fence);
+  ASSERT_NE(destroyed, gTrace.lines.end()) << joinLines(gTrace.lines);
+  EXPECT_EQ(std::count(gTrace.lines.begin(), gTrace.lines.end(), fence), 1)
+      << joinLines(gTrace.lines);
+  // Before the command pool and the rows' own fences and semaphores.
+  for (auto line = gTrace.lines.begin(); line != destroyed; ++line) {
+    EXPECT_EQ(line->rfind("vkDestroy", 0), std::string::npos) << *line;
+  }
+}
+
+// Reclaiming resets only quarantined rows, never a row whose fence never signals.
+TEST_F(VulkanImmediateCommandsTest, ReclaimingNeverResetsARowWhoseFenceNeverSignals) {
+  const VulkanFunctionTable vf = tracedTable(getVulkanContext().vf_);
+  const auto commands = tracedPool(vf, false);
+  const TracedCallsSucceedAtScopeEnd succeed;
+  gTrace.submitResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  const auto neverSignaled = commands->submit(commands->acquire());
+  gTrace.submitResult = VK_SUCCESS;
+  ASSERT_STREQ(rowState(*commands, neverSignaled.bufferIndex), "NeverSignaled");
+  for (uint32_t i = 1; i < Commands::kMaxCommandBuffers; ++i) {
+    std::ignore = commands->submit(commands->acquire());
+  }
+  gTrace.resetCommandBufferResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  commands->waitAll();
+  gTrace.resetCommandBufferResult = VK_SUCCESS;
+  ASSERT_EQ(availableRows(*commands), 0u);
+  gTrace.lines.clear();
+
+  // No row is free or submitted: `acquire()` itself resets a quarantined row again.
+  const auto& wrapper = commands->acquire();
+  EXPECT_NE(wrapper.handle.bufferIndex, neverSignaled.bufferIndex);
+  // The first quarantined row is reset again and used; the row whose fence never signals (cb0,
+  // fence0) is not touched.
+  const std::vector<std::string> expected = {
+      "vkResetCommandBuffer cb1 flags=0",
+      "vkBeginCommandBuffer cb1 flags=1",
+  };
+  EXPECT_EQ(gTrace.lines, expected) << joinLines(gTrace.lines);
+  EXPECT_STREQ(rowState(*commands, neverSignaled.bufferIndex), "NeverSignaled");
+  commands->discard(wrapper);
 }
 
 } // namespace igl::tests

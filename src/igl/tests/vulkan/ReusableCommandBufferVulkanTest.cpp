@@ -13,6 +13,8 @@
 #include <array>
 #include <cstdarg>
 #include <cstdio>
+#include <future>
+#include <memory>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -87,6 +89,81 @@ layout(location = 0) out vec4 outColor;
 void main() {
   outColor = texture(tex, uv).bgra;
 })";
+
+// While in scope, every vkQueueSubmit() and vkQueueSubmit2KHR() call with command buffers reports
+// VK_ERROR_OUT_OF_DEVICE_MEMORY without reaching the driver, which leaves the queue, the semaphores
+// and the fence untouched, as the Vulkan specification requires of an out-of-memory submit.
+class QueueSubmitFailure {
+ public:
+  explicit QueueSubmitFailure(vulkan::VulkanContext& ctx) :
+    // VulkanContext exposes its function table as a const reference to a table that it owns
+    table_(const_cast<VulkanFunctionTable&>(ctx.vf_)),
+    submit_(table_.vkQueueSubmit),
+    submit2_(table_.vkQueueSubmit2KHR) {
+    table_.vkQueueSubmit = submit;
+    if (table_.vkQueueSubmit2KHR != nullptr) {
+      table_.vkQueueSubmit2KHR = submit2;
+    }
+  }
+
+  ~QueueSubmitFailure() noexcept {
+    table_.vkQueueSubmit = submit_;
+    table_.vkQueueSubmit2KHR = submit2_;
+  }
+
+  QueueSubmitFailure(const QueueSubmitFailure&) = delete;
+  QueueSubmitFailure& operator=(const QueueSubmitFailure&) = delete;
+  QueueSubmitFailure(QueueSubmitFailure&&) = delete;
+  QueueSubmitFailure& operator=(QueueSubmitFailure&&) = delete;
+
+ private:
+  static VkResult VKAPI_CALL submit(VkQueue /*queue*/,
+                                    uint32_t /*submitCount*/,
+                                    const VkSubmitInfo* /*submits*/,
+                                    VkFence /*fence*/) {
+    return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  }
+
+  static VkResult VKAPI_CALL submit2(VkQueue /*queue*/,
+                                     uint32_t /*submitCount*/,
+                                     const VkSubmitInfo2* /*submits*/,
+                                     VkFence /*fence*/) {
+    return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  }
+
+  VulkanFunctionTable& table_;
+  const PFN_vkQueueSubmit submit_;
+  const PFN_vkQueueSubmit2KHR submit2_;
+};
+
+// While in scope, every vkResetCommandBuffer() call reports VK_ERROR_OUT_OF_DEVICE_MEMORY without
+// reaching the driver.
+class ResetFailure {
+ public:
+  explicit ResetFailure(vulkan::VulkanContext& ctx) :
+    // VulkanContext exposes its function table as a const reference to a table that it owns
+    table_(const_cast<VulkanFunctionTable&>(ctx.vf_)), reset_(table_.vkResetCommandBuffer) {
+    table_.vkResetCommandBuffer = reset;
+  }
+
+  ~ResetFailure() noexcept {
+    table_.vkResetCommandBuffer = reset_;
+  }
+
+  ResetFailure(const ResetFailure&) = delete;
+  ResetFailure& operator=(const ResetFailure&) = delete;
+  ResetFailure(ResetFailure&&) = delete;
+  ResetFailure& operator=(ResetFailure&&) = delete;
+
+ private:
+  static VkResult VKAPI_CALL reset(VkCommandBuffer /*cmdBuf*/,
+                                   VkCommandBufferResetFlags /*flags*/) {
+    return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+  }
+
+  VulkanFunctionTable& table_;
+  const PFN_vkResetCommandBuffer reset_;
+};
 
 // Makes the calls of one function fail for the command buffers that vkAllocateCommandBuffers()
 // allocates while it is in scope, which are those of reusable command buffers: every call fails
@@ -1106,6 +1183,50 @@ class ReusableCommandBufferVulkanTest : public ::testing::Test {
     EXPECT_EQ(readTextureB(), bluePixels());
   }
 
+  // Runs the slot of `reusable`, makes the next run of the same slot a submission that Vulkan
+  // rejects (out of memory), and runs the slot again: none of its commands ran in the rejected
+  // submission, so the slot keeps its last accepted run, and the run after it is not refused and
+  // replays the passes. The rejected submission records nothing else, so no other layout is tracked
+  // that the GPU did not reach.
+  void rerunASlotAfterARejectedRun(bool executeInCommandBuffer) const {
+    vulkan::VulkanContext& ctx = getVulkanContext();
+    const std::shared_ptr<ICommandBuffer> reusable = createReusable(executeInCommandBuffer);
+    ASSERT_NE(reusable, nullptr);
+    const uint32_t slot = ctx.currentSyncIndex();
+    ASSERT_TRUE(renderFrame(*reusable, executeInCommandBuffer));
+    reusable->waitUntilCompleted();
+    // moves to the slot again as submits that read Ring buffers do
+    const auto moveToTheSlot = [&ctx, slot]() {
+      while (ctx.currentSyncIndex() != slot) {
+        ctx.markRingBufferRead();
+        ctx.syncMarkSubmitted({});
+      }
+    };
+    moveToTheSlot();
+    {
+      const std::shared_ptr<ICommandBuffer> cmdBuf = executeInCommandBuffer ? createCommandBuffer()
+                                                                            : nullptr;
+      Result ret;
+      if (executeInCommandBuffer) {
+        ASSERT_NE(cmdBuf, nullptr);
+        executeCommands(*cmdBuf, *reusable, &ret);
+        ASSERT_TRUE(ret.isOk()) << ret.message.c_str();
+      }
+      // the failed submit is asserted in debug builds
+      expectedDebugAborts() = {
+          .func = "VulkanImmediateCommands::submit(",
+          .count = 1,
+      };
+      const QueueSubmitFailure failure(ctx);
+      EXPECT_NE(cmdQueue_->submit(executeInCommandBuffer ? *cmdBuf : *reusable), 0u);
+    }
+    expectedDebugAborts() = {};
+    moveToTheSlot();
+    EXPECT_TRUE(renderFrame(*reusable, executeInCommandBuffer));
+    reusable->waitUntilCompleted();
+    EXPECT_EQ(readTextureB(), bluePixels());
+  }
+
   // Checks over 3 frames per slot that `reusable` replays the passes into textures that every frame
   // clears
   void replayPasses(ICommandBuffer& reusable, bool executeInCommandBuffer) const {
@@ -1494,6 +1615,14 @@ TEST_F(ReusableCommandBufferVulkanTest, AReusableCommandBufferHasNoAcceptedSubmi
   EXPECT_TRUE(vulkanReusable.getAcceptedSubmitHandle().empty());
 }
 
+TEST_F(ReusableCommandBufferVulkanTest, SubmitRerunsASlotAfterARejectedRun) {
+  rerunASlotAfterARejectedRun(false);
+}
+
+TEST_F(ReusableCommandBufferVulkanTest, ExecuteCommandsRerunsASlotAfterARejectedRun) {
+  rerunASlotAfterARejectedRun(true);
+}
+
 TEST_F(ReusableCommandBufferVulkanTest, SubmitFailsUntilTheLastRunOfTheSlotCompletes) {
   runPendingSlot(false);
 }
@@ -1673,6 +1802,37 @@ TEST_F(ReusableCommandBufferVulkanTest, SlotOfADiscardedExecutingCommandBufferRu
   reusable.reset();
   processDeferredTasks();
   EXPECT_EQ(destructions.numCommandPools(), 1u);
+}
+
+// A command buffer that executes a slot and is destroyed without being submitted gives its Vulkan
+// command buffer back with release(); when that reset fails the row stays out of the pool, but the
+// abandoned handle reads as recycled, so a deferred task captured before keyed to it runs at the
+// next submission instead of waiting for a fence that was never submitted.
+TEST_F(ReusableCommandBufferVulkanTest, ADeferredTaskOfAReleasedCommandBufferWhoseResetFailsRuns) {
+  vulkan::VulkanContext& ctx = getVulkanContext();
+  // a bounded wait at teardown, should the task still be waiting
+  ctx.config_.fenceTimeoutNanoseconds = 100'000'000;
+  const std::shared_ptr<ICommandBuffer> reusable = createReusable(true);
+  ASSERT_NE(reusable, nullptr);
+  std::shared_ptr<ICommandBuffer> released = createCommandBuffer();
+  ASSERT_NE(released, nullptr);
+  const vulkan::VulkanImmediateCommands::SubmitHandle handle =
+      static_cast<vulkan::CommandBuffer&>(*released).getNextSubmitHandle();
+  // keyed to the recording of `released`, the current one
+  const auto ran = std::make_shared<bool>(false);
+  ctx.deferredTask(std::packaged_task<void()>([ran]() { *ran = true; }));
+  encodePasses(*reusable);
+  Result ret;
+  executeCommands(*released, *reusable, &ret);
+  ASSERT_TRUE(ret.isOk()) << ret.message.c_str();
+  {
+    const ResetFailure failure(ctx);
+    released.reset();
+  }
+  EXPECT_TRUE(ctx.immediate_->isReady(handle));
+  processDeferredTasks();
+  EXPECT_TRUE(*ran);
+  EXPECT_FALSE(ctx.isDeviceLost());
 }
 
 TEST_F(ReusableCommandBufferVulkanTest, DiscardedExecutingCommandBufferReleasesTheRecordings) {

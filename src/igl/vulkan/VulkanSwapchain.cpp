@@ -348,6 +348,10 @@ VkSemaphore VulkanSwapchain::getPresentSemaphore() const noexcept {
 }
 
 VulkanSwapchain::~VulkanSwapchain() {
+  if (ctx_.immediate_) {
+    // A kept acquire wait must not outlive the acquire semaphores destroyed with this object.
+    ctx_.immediate_->forgetSwapchainAcquireWait();
+  }
   for (auto& fence : acquireFences) {
     // this can be removed once we switch to timeline semaphores
     fence.wait();
@@ -381,6 +385,7 @@ Result VulkanSwapchain::acquireNextImage() {
       return Result(Result::Code::RuntimeError,
                     "Too many semaphores pending for the next Vulkan submission");
     }
+    ctx_.immediate_->swapchainAcquireWait_ = acquireSemaphore;
 
     // when timeout is set to UINT64_MAX, we wait until the next image has been acquired
     acquireResult = ctx_.vf_.vkAcquireNextImageKHR(ctx_.getVkDevice(),

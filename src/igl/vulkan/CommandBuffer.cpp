@@ -409,7 +409,9 @@ void CommandBuffer::releaseExecutedSlots(VulkanImmediateCommands::SubmitHandle s
   for (const ExecutedSlot& executed : executedSlots_) {
     ReusableSlot& slot = executed.reusable->slots[executed.slot];
     slot.executor = nullptr;
-    if (!submission.empty()) {
+    // A submission that Vulkan did not queue ran none of the slot's commands: the slot keeps its
+    // last run.
+    if (!submission.empty() && submission != ctx_.immediate_->unqueuedSubmission_) {
       slot.lastRun = submission;
       executed.reusable->lastSubmission = submission;
     }

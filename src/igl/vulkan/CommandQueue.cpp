@@ -124,20 +124,22 @@ SubmitHandle CommandQueue::endCommandBuffer(VulkanContext& ctx,
     }
     cmdBuffer->releaseExecutedSlots({});
   };
+  // the timeline value a presenting submission signals, which the next acquire of its swapchain
+  // image waits for once the submission is queued
+  uint64_t timelineSignalValue = 0;
   if (shouldPresent) {
     // Injected-semaphore overflow below discards the command buffer and skips present(), leaving
     // the swapchain image acquired this frame unpresented; sustained failures can perturb swapchain
     // state and starve acquireNextImage(). Callers must stay within kMaxInjectedSemaphores.
     if (ctx.timelineSemaphore_) {
       // if we are presenting a swapchain image, signal our timeline semaphore
-      const uint64_t signalValue =
+      timelineSignalValue =
           ctx.swapchain_->getFrameNumber() + ctx.swapchain_->getNumSwapchainImages();
-      // we wait for this value next time we want to acquire this swapchain image
-      if (!ctx.immediate_->signalSemaphore(ctx.timelineSemaphore_->getVkSemaphore(), signalValue)) {
+      if (!ctx.immediate_->signalSemaphore(ctx.timelineSemaphore_->getVkSemaphore(),
+                                           timelineSignalValue)) {
         discard();
         return finishCommandBuffer({});
       }
-      ctx.swapchain_->timelineWaitValues[ctx.swapchain_->getCurrentImageIndex()] = signalValue;
     } else {
       // this can be removed once we switch to timeline semaphores
       if (!ctx.immediate_->waitSemaphore(ctx.swapchain_->getSemaphore())) {
@@ -169,8 +171,13 @@ SubmitHandle CommandQueue::endCommandBuffer(VulkanContext& ctx,
                              slot ? slot->commands.front() : VK_NULL_HANDLE);
   // the draw statistics count the draws of the slots that run
   if (slot) {
-    slot->lastRun = submitHandle;
-    cmdBuffer->reusable_->lastSubmission = submitHandle;
+    // A run that Vulkan did not queue ran none of the slot's commands: the slot keeps its last run.
+    if (submitHandle != ctx.immediate_->unqueuedSubmission_) {
+      slot->lastRun = submitHandle;
+      cmdBuffer->reusable_->lastSubmission = submitHandle;
+    } else {
+      forgetRejectedLayouts(ctx);
+    }
     incrementDrawCount(slot->numDraws);
   } else {
     incrementDrawCount(cmdBuffer->executedDrawCount_);
@@ -181,11 +188,21 @@ SubmitHandle CommandQueue::endCommandBuffer(VulkanContext& ctx,
   }
   // the slots that the command buffer executes run in this submission
   cmdBuffer->releaseExecutedSlots(submitHandle);
-  if (timer) {
+  // A timed submission that Vulkan did not accept ran none of its query resets and timestamps:
+  // its slot is not marked as measured, so the queries' previous values are never read as its
+  // measurement.
+  if (timer && !submitHandle.empty() && ctx.immediate_->lastSubmitResult_ == VK_SUCCESS) {
     timer->submitted(cmdBuffer->timerSlot_, submitHandle);
   }
 
-  if (shouldPresent) {
+  // A submission that Vulkan did not queue signals no presentation semaphore and no timeline value:
+  // the next acquire of the image must not wait for that value.
+  if (shouldPresent && submitHandle != ctx.immediate_->unqueuedSubmission_) {
+    if (ctx.timelineSemaphore_) {
+      // we wait for this value next time we want to acquire this swapchain image
+      ctx.swapchain_->timelineWaitValues[ctx.swapchain_->getCurrentImageIndex()] =
+          timelineSignalValue;
+    }
     ctx.present();
   }
   // Without descriptor indexing no descriptor set refers to texture slots, so textures that only
@@ -196,11 +213,28 @@ SubmitHandle CommandQueue::endCommandBuffer(VulkanContext& ctx,
   if (!ctx.config_.enableDescriptorIndexing && !ctx.immediate_->isAnyCommandBufferEncoding()) {
     ctx.pruneTextures();
   }
-  if (!cmdBuffer->reusable_ && !submitHandle.empty() &&
-      ctx.immediate_->lastSubmitResult_ == VK_SUCCESS) {
-    cmdBuffer->acceptedSubmitHandle_ = submitHandle;
+  if (!cmdBuffer->reusable_) {
+    if (!submitHandle.empty() && ctx.immediate_->lastSubmitResult_ == VK_SUCCESS) {
+      cmdBuffer->acceptedSubmitHandle_ = submitHandle;
+    } else if (submitHandle == ctx.immediate_->unqueuedSubmission_) {
+      forgetRejectedLayouts(ctx);
+    }
   }
   return finishCommandBuffer(submitHandle);
+}
+
+void CommandQueue::forgetRejectedLayouts(VulkanContext& ctx) {
+  // IGL tracks image layouts when commands are recorded. The recording that Vulkan did not queue
+  // may have transitioned the acquired swapchain image, which the GPU never did: its next use
+  // transitions it from an undefined layout (its contents are discarded).
+  if (!ctx.hasSwapchain()) {
+    return;
+  }
+  VulkanSwapchain& swapchain = *ctx.swapchain_;
+  if (!swapchain.getNextImage_ && swapchain.currentImageIndex_ < swapchain.numSwapchainImages_) {
+    swapchain.swapchainTextures_[swapchain.currentImageIndex_]->image.imageLayout_ =
+        VK_IMAGE_LAYOUT_UNDEFINED;
+  }
 }
 
 } // namespace igl::vulkan

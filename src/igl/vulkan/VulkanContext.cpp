@@ -2903,7 +2903,12 @@ void VulkanContext::processDeferredTasks() const {
   const uint64_t frameId = getFrameNumber();
   constexpr uint64_t kNumWaitFrames = 3u;
 
-  while (!deferredTasks.empty() && immediate_->isReady(deferredTasks.front().handle)) {
+  // A task keyed to a submission that Vulkan did not queue runs once the work published before it
+  // is done: nothing of the rejected submission ran. The check runs only after a rejection.
+  while (!deferredTasks.empty() &&
+         (immediate_->isReady(deferredTasks.front().handle) ||
+          (immediate_->numNeverSignaledRows_ != 0 &&
+           immediate_->isRejectedAfterEarlierWorkDone(deferredTasks.front().handle)))) {
     if (frameId && frameId <= deferredTasks.front().frameId + kNumWaitFrames) {
       // do not check anything if it is not yet older than kNumWaitFrames
       break;

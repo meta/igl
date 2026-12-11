@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <vector>
 #include <igl/vulkan/Common.h>
@@ -120,7 +121,16 @@ class VulkanImmediateCommands final {
  private:
   /// @brief Where a command buffer row is in its life. `acquire()` takes a `Free` row and makes it
   /// `Encoding`; `submit()` makes it `Submitted`; `discard()` and a completed `purge()` free it.
-  enum class RowState : uint8_t { Free, Encoding, Submitted };
+  /// A row whose command buffer or fence cannot be reset is `Quarantined`: it holds no pending
+  /// work, its handle reads as recycled (ready), and it returns to the pool only when
+  /// `reclaimQuarantinedRow()` resets it (or, on a lost device or after the bounded fallback,
+  /// without a reset). A recording
+  /// whose `vkEndCommandBuffer()` or out-of-memory `vkQueueSubmit*()` failed is `NeverSignaled`:
+  /// nothing of it was queued, so its handle never reads ready, as a fence that is never signaled,
+  /// and a wait on it waits for the submission published before it, then returns
+  /// `VK_ERROR_UNKNOWN`; the row keeps no fence (so none is returned or exported), and the row is
+  /// never reset or reused.
+  enum class RowState : uint8_t { Free, Encoding, Submitted, Quarantined, NeverSignaled };
 
  public:
   /// @brief The CommandBufferWrapper structure encapsulates all the information needed to manage
@@ -206,14 +216,26 @@ class VulkanImmediateCommands final {
   /** @brief Checks whether a SubmitHandle is ready. A SubmitHandle is ready if it is recycled or
    * empty. If it has not been recycled and is not empty, a SubmitHandle is ready if the fence
    * associated with the command buffer referred by the SubmitHandle structure has been signaled.
-   *  Note that this function does not wait for a fence to be signaled if it has not been signaled.
-   * It merely checks the fence status
+   * The handle of a submission whose vkEndCommandBuffer() failed or whose vkQueueSubmit*() ran out
+   * of memory (so nothing of it was queued) is never ready, as a fence that is never signaled; a
+   * lost device and other submit results keep their existing handling. The handle of a completed
+   * submission, or of a recording given back without a submission (`discard()`, `release()`), is
+   * ready, as when its row is freed, also when its command buffer or fence cannot be reset. Whether
+   * Vulkan accepted a submission is `CommandBuffer::getAcceptedSubmitHandle()`. Note that this
+   * function does not wait for a fence to be signaled if it has not been signaled. It merely checks
+   * the fence status
    */
   [[nodiscard]] bool isReady(SubmitHandle handle) const;
 
   /// @brief If the SubmitHandle is not ready, this function waits for the fence associated with the
   /// command buffer referred by the handle to become signaled. The default wait time is
-  /// `UINT64_MAX` nanoseconds. Returns a result code if the wait was successful or not.
+  /// `UINT64_MAX` nanoseconds. Returns a result code if the wait was successful or not. For the
+  /// handle of a submission whose vkEndCommandBuffer() failed or whose vkQueueSubmit*() ran out of
+  /// memory, it waits for the work submitted before it and then returns VK_ERROR_UNKNOWN; when that
+  /// wait does not succeed, its result (VK_TIMEOUT or an error) is returned instead. The submission
+  /// itself never completes. For the handle of a recording given back without a submission
+  /// (`discard()`, `release()`), it returns VK_SUCCESS at once, also when its command buffer cannot
+  /// be reset.
   VkResult wait(SubmitHandle handle, uint64_t timeoutNanoseconds = UINT64_MAX);
 
   /// @brief Wait for _all_ fences for all command buffers stored in `VulkanImmediateCommands` to
@@ -241,7 +263,10 @@ class VulkanImmediateCommands final {
   }
 
  private:
+  friend class CommandBuffer;
   friend class CommandQueue;
+  friend class VulkanContext;
+  friend class VulkanSwapchain;
   friend class tests::VulkanImmediateCommandsTest;
   /// @brief If `nextCmdBuf` is not null, it is a primary command buffer that the submission runs
   /// after the one of `wrapper`, such as the recording of a reusable command buffer.
@@ -256,6 +281,49 @@ class VulkanImmediateCommands final {
   /// @brief Moves `wrapper` to `state` and updates its `cmdBuf` and `isEncoding` fields that mirror
   /// it, so they cannot drift. The only writer of the three.
   void setRowState(CommandBufferWrapper& wrapper, RowState state) noexcept;
+  /// @brief Resets the command buffer of `wrapper`, and its fence when `resetFence` is true, and
+  /// returns the row to the pool; when a reset fails, quarantines the row instead.
+  void recycleRow(CommandBufferWrapper& wrapper, bool resetFence) noexcept;
+  /// @brief For a recording whose `vkEndCommandBuffer()` or out-of-memory `vkQueueSubmit*()`
+  /// failed, so that nothing of it was queued: neither its chain semaphore nor its handle becomes a
+  /// dependency of later work; its other injected waits and signals are dropped, and the exact
+  /// swapchain acquire wait is kept for the next submission when this one carried it. The row is
+  /// `NeverSignaled`. Returns the handle.
+  SubmitHandle failSubmission(CommandBufferWrapper& wrapper, VkResult result);
+  /// @brief For `acquire()` when no row is free: resets a `Quarantined` row again and returns it to
+  /// the pool, also while other rows are submitted; on a lost device it returns the row even when
+  /// the reset fails. False when no quarantined row can be returned.
+  [[nodiscard]] bool reclaimQuarantinedRow();
+  /// @brief The row of `handle` while that submission is its row's current one: null for an empty
+  /// handle, a free row, or a row reused since.
+  [[nodiscard]] const CommandBufferWrapper* IGL_NULLABLE liveRow(SubmitHandle handle) const;
+  /// @brief The fence wait of `wait()` on `row`, a submitted row or a quarantined row whose work is
+  /// done: waits for its fence within
+  /// `timeoutNanoseconds`, purges the completed rows unless it timed out, and returns the result.
+  VkResult waitForRowFence(const CommandBufferWrapper& row, uint64_t timeoutNanoseconds);
+  /// @brief For `acquire()` once no row has been submitted for `kMaxQuarantineReclaimRounds` turns
+  /// and every quarantined reset kept failing: returns a quarantined row to the pool, and logs that
+  /// once. It prefers a row whose fence reset succeeded, then one whose fence it now resets; only
+  /// when every fence reset fails does it reuse a row with a fence that may read signaled, as
+  /// master did. The row's command buffer may not be reset: the pool is created with
+  /// VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, so `vkBeginCommandBuffer()` resets a command
+  /// buffer in the executable or invalid state (the row of a completed submission) implicitly; the
+  /// command buffer of a recording given back by `discard()` or `release()` may still be in the
+  /// recording state, which `vkBeginCommandBuffer()` does not accept
+  /// (VUID-vkBeginCommandBuffer-commandBuffer-00049), the hazard master had. False when no row is
+  /// quarantined (`NeverSignaled` rows are never reused).
+  bool reuseQuarantinedRow();
+  /// @brief For `VulkanContext::processDeferredTasks()` only: whether `handle` is a `NeverSignaled`
+  /// row whose submission published before it is done. Nothing of the rejected submission ran, so
+  /// what a deferred task keyed to it frees is used only by that earlier work. `isReady()` stays
+  /// false for the handle for every other caller.
+  [[nodiscard]] bool isRejectedAfterEarlierWorkDone(SubmitHandle handle) const;
+  /// @brief Starts recording into a free row: the tail of `acquire()`.
+  CommandBufferWrapper& startRecording();
+  /// @brief For `VulkanSwapchain`'s destructor, before it destroys its acquire semaphores: removes
+  /// the pending wait on the tracked swapchain acquire semaphore (`swapchainAcquireWait_`), which
+  /// a submission that queued nothing kept, and stops tracking it. Other pending waits stay.
+  void forgetSwapchainAcquireWait() noexcept;
 
   /// @brief Whether the `cmdBuf` and `isEncoding` fields of `wrapper` agree with its `state`. For
   /// debug assertions.
@@ -301,6 +369,37 @@ class VulkanImmediateCommands final {
 
   // @brief The submission counter. Incremented on `submit()`
   uint32_t submitCounter_ = 1;
+
+  /// @brief The last submission that queued nothing (see `failSubmission()`).
+  SubmitHandle unqueuedSubmission_ = SubmitHandle();
+  /// @brief The acquire semaphore of the context's swapchain image, whose wait `VulkanSwapchain`
+  /// injected when it acquired the image (timeline semaphores only). A submission that queued
+  /// nothing keeps that wait for the next one.
+  VkSemaphore swapchainAcquireWait_ = VK_NULL_HANDLE;
+  /// @brief Per `NeverSignaled` row: the last submission published before its failed one.
+  std::array<SubmitHandle, kMaxCommandBuffers> neverSignaledAfter_{};
+  /// @brief The rows made `NeverSignaled`: such a row is never reused, so the count only grows; it
+  /// lets `VulkanContext::processDeferredTasks()` skip `isRejectedAfterEarlierWorkDone()` while it
+  /// is 0.
+  uint32_t numNeverSignaledRows_{0};
+  /// @brief The turns of `acquire()`'s wait loop without a submitted row (so `purge()` can free
+  /// none) after which a quarantined row whose resets keep failing is reused
+  /// (`reuseQuarantinedRow()`). Each turn retries every quarantined row's reset once, without a
+  /// wait. 16 is the retry budget chosen for compatibility with master, which reused a row right
+  /// after its failed reset. The fallback can come before a later reset would have succeeded, never
+  /// after a reset that succeeded. The reused row's fence is reset unless every fence reset fails
+  /// (then it may read signaled, as on master), and its command buffer may not be reset (see
+  /// `reuseQuarantinedRow()`), so callers keep their device-loss and error checks.
+  static constexpr uint32_t kMaxQuarantineReclaimRounds = 16;
+  /// @brief Per row, the fence of a `NeverSignaled` row (never queued), destroyed with this object;
+  /// null for any other row.
+  std::array<VkFence, kMaxCommandBuffers> unqueuedFences_ = {};
+  /// @brief Per `Quarantined` row, whether its command buffer reset and its fence reset failed (and
+  /// have not succeeded since); written when a row becomes `Quarantined`, read only while it is.
+  /// The fence flag changes only with a fence reset that ran: a quarantine without one
+  /// (`discard()`, `release()`) keeps it.
+  std::array<bool, kMaxCommandBuffers> cmdBufResetPending_ = {};
+  std::array<bool, kMaxCommandBuffers> fenceResetPending_ = {};
 
   bool useTimelineSemaphore_ = false;
   bool useTimelineSemaphoreAndSynchronization2_ = false;
