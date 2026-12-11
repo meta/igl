@@ -271,6 +271,85 @@ INSTANTIATE_TEST_SUITE_P(
       return name;
     });
 
+// ivkGetImageBarrierParams() *******************************
+class VulkanHelpersTest : public ::testing::Test {
+ protected:
+  uint32_t imageTag_{0};
+  const VkImage image_ = reinterpret_cast<VkImage>(&imageTag_);
+  const VkImageSubresourceRange range_ = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+                                          .baseMipLevel = 2,
+                                          .levelCount = 3,
+                                          .baseArrayLayer = 4,
+                                          .layerCount = 5};
+
+  void expectImageAndRange(const VkImageMemoryBarrier& barrier) const {
+    EXPECT_EQ(barrier.sType, VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER);
+    EXPECT_EQ(barrier.pNext, nullptr);
+    EXPECT_EQ(barrier.image, image_);
+    EXPECT_EQ(barrier.subresourceRange.aspectMask, range_.aspectMask);
+    EXPECT_EQ(barrier.subresourceRange.baseMipLevel, range_.baseMipLevel);
+    EXPECT_EQ(barrier.subresourceRange.levelCount, range_.levelCount);
+    EXPECT_EQ(barrier.subresourceRange.baseArrayLayer, range_.baseArrayLayer);
+    EXPECT_EQ(barrier.subresourceRange.layerCount, range_.layerCount);
+  }
+
+  void expectAcquire(VkImageLayout oldLayout) const {
+    const IvkImageBarrierParams params =
+        ivkGetImageBarrierParams(image_,
+                                 VK_ACCESS_TRANSFER_WRITE_BIT,
+                                 VK_ACCESS_SHADER_READ_BIT,
+                                 oldLayout,
+                                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                 VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                 VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                                 range_,
+                                 7,
+                                 kIvkImageOwnershipAcquire);
+
+    EXPECT_EQ(params.srcStageMask, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+    EXPECT_EQ(params.dstStageMask, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+    EXPECT_EQ(params.imageBarrier.srcAccessMask, 0u);
+    EXPECT_EQ(params.imageBarrier.dstAccessMask, VK_ACCESS_SHADER_READ_BIT);
+    EXPECT_EQ(params.imageBarrier.oldLayout, oldLayout);
+    EXPECT_EQ(params.imageBarrier.newLayout, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    EXPECT_EQ(params.imageBarrier.srcQueueFamilyIndex, VK_QUEUE_FAMILY_FOREIGN_EXT);
+    EXPECT_EQ(params.imageBarrier.dstQueueFamilyIndex, 7u);
+    expectImageAndRange(params.imageBarrier);
+  }
+};
+
+TEST_F(VulkanHelpersTest, FirstAcquireFromUndefined) {
+  expectAcquire(VK_IMAGE_LAYOUT_UNDEFINED);
+}
+
+TEST_F(VulkanHelpersTest, AcquireAfterReleaseFromGeneral) {
+  expectAcquire(VK_IMAGE_LAYOUT_GENERAL);
+}
+
+TEST_F(VulkanHelpersTest, ReleaseToForeignGeneral) {
+  const IvkImageBarrierParams params =
+      ivkGetImageBarrierParams(image_,
+                               VK_ACCESS_SHADER_READ_BIT,
+                               VK_ACCESS_TRANSFER_WRITE_BIT,
+                               VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                               VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                               VK_PIPELINE_STAGE_TRANSFER_BIT,
+                               range_,
+                               7,
+                               kIvkImageOwnershipRelease);
+
+  EXPECT_EQ(params.srcStageMask, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+  EXPECT_EQ(params.dstStageMask, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
+  EXPECT_EQ(params.imageBarrier.srcAccessMask, VK_ACCESS_MEMORY_WRITE_BIT);
+  EXPECT_EQ(params.imageBarrier.dstAccessMask, 0u);
+  EXPECT_EQ(params.imageBarrier.oldLayout, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  EXPECT_EQ(params.imageBarrier.newLayout, VK_IMAGE_LAYOUT_GENERAL);
+  EXPECT_EQ(params.imageBarrier.srcQueueFamilyIndex, 7u);
+  EXPECT_EQ(params.imageBarrier.dstQueueFamilyIndex, VK_QUEUE_FAMILY_FOREIGN_EXT);
+  expectImageAndRange(params.imageBarrier);
+}
+
 // ivkIsHostVisibleSingleHeapMemory *******************************
 class IsHostVisibleSingleHeapMemoryTest : public ::testing::Test {};
 
