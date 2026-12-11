@@ -56,12 +56,28 @@ inline bool vkFormatRequiresYcbcrConversion(VkFormat format) {
   }
 }
 
-/// Whether the features a driver lists for an external format allow a linear chroma filter in the
-/// sampler YCbCr conversion for it. Without
+/// Whether the features a driver lists for a format allow a linear chroma filter in its sampler
+/// YCbCr conversion, for both regular and external formats. Without
 /// VK_FORMAT_FEATURE_SAMPLED_IMAGE_YCBCR_CONVERSION_LINEAR_FILTER_BIT the conversion's chroma
 /// filter must be nearest (VUID-VkSamplerYcbcrConversionCreateInfo-chromaFilter-01657).
 inline bool formatFeaturesAllowLinearChromaFilter(VkFormatFeatureFlags formatFeatures) {
   return (formatFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_YCBCR_CONVERSION_LINEAR_FILTER_BIT) != 0;
+}
+
+inline VkFilter chromaFilterForFormatFeatures(VkFormatFeatureFlags formatFeatures) {
+  return formatFeaturesAllowLinearChromaFilter(formatFeatures) ? VK_FILTER_LINEAR
+                                                               : VK_FILTER_NEAREST;
+}
+
+/// Min and mag filters must match the chroma filter unless the format supports separate
+/// reconstruction filters (VUID-VkSamplerCreateInfo-minFilter-01645).
+inline VkFilter samplerFilterForYcbcrConversion(VkFormatFeatureFlags formatFeatures,
+                                                VkFilter requestedFilter) {
+  if ((formatFeatures &
+       VK_FORMAT_FEATURE_SAMPLED_IMAGE_YCBCR_CONVERSION_SEPARATE_RECONSTRUCTION_FILTER_BIT) != 0) {
+    return requestedFilter;
+  }
+  return chromaFilterForFormatFeatures(formatFeatures);
 }
 
 /// The standard, transfer and range fields of an Android dataspace (the ADataSpace integer that

@@ -44,6 +44,7 @@
 #include <igl/vulkan/VulkanSwapchain.h>
 #include <igl/vulkan/VulkanTexture.h>
 #include <igl/vulkan/VulkanVma.h>
+#include <igl/vulkan/YcbcrFormat.h>
 #include <igl/vulkan/util/SpvReflection.h>
 
 #if IGL_PLATFORM_APPLE
@@ -2169,6 +2170,10 @@ SamplerHandle VulkanContext::createSampler(const VkSamplerCreateInfo& ci,
   if (yuvVkFormat != VK_FORMAT_UNDEFINED) {
     conversionInfo = getOrCreateYcbcrConversionInfo(yuvVkFormat);
     cInfo.pNext = &conversionInfo;
+    VkFormatProperties props{};
+    vf_.vkGetPhysicalDeviceFormatProperties(getVkPhysicalDevice(), yuvVkFormat, &props);
+    cInfo.minFilter = samplerFilterForYcbcrConversion(props.optimalTilingFeatures, cInfo.minFilter);
+    cInfo.magFilter = samplerFilterForYcbcrConversion(props.optimalTilingFeatures, cInfo.magFilter);
     // must be CLAMP_TO_EDGE
     // https://vulkan.lunarg.com/doc/view/1.3.268.0/windows/1.3-extensions/vkspec.html#VUID-VkSamplerCreateInfo-addressModeU-01646
     cInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
@@ -3027,7 +3032,7 @@ VkSamplerYcbcrConversionInfo VulkanContext::getOrCreateYcbcrConversionInfo(VkFor
           },
       .xChromaOffset = midpoint ? VK_CHROMA_LOCATION_MIDPOINT : VK_CHROMA_LOCATION_COSITED_EVEN,
       .yChromaOffset = midpoint ? VK_CHROMA_LOCATION_MIDPOINT : VK_CHROMA_LOCATION_COSITED_EVEN,
-      .chromaFilter = VK_FILTER_LINEAR,
+      .chromaFilter = chromaFilterForFormatFeatures(props.optimalTilingFeatures),
       .forceExplicitReconstruction = VK_FALSE,
   };
 
