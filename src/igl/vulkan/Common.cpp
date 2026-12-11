@@ -759,6 +759,8 @@ void overrideImageLayout(ITexture* texture, VkImageLayout layout) {
   if (image.ctx_) {
     image.ctx_->journalImageLayout(VK_NULL_HANDLE, image);
   }
+  image.isForeignQueueManaged_ = false;
+  image.isForeignOwned_ = false;
   image.imageLayout_ = layout;
 }
 

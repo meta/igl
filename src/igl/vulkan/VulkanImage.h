@@ -320,9 +320,11 @@ class VulkanImage final {
   // Vulkan as for v1.3.210 supports max 3 planes for multi-plane images.
   static constexpr uint8_t kMaxImagePlanes = 3;
 
+  // NOLINTNEXTLINE(readability-identifier-naming)
   const VulkanContext* ctx_ = nullptr;
   VkPhysicalDevice physicalDevice_ = VK_NULL_HANDLE;
   VkDevice device_ = VK_NULL_HANDLE;
+  // NOLINTNEXTLINE(readability-identifier-naming)
   VkImage vkImage_ = VK_NULL_HANDLE;
   VkImageUsageFlags usageFlags_ = 0;
   // Separate VkDeviceMemory objects to support disjoint multiplanar images
@@ -343,8 +345,17 @@ class VulkanImage final {
   // NOLINTNEXTLINE(readability-identifier-naming)
   bool isDepthOrStencilFormat_ = false;
   VkDeviceSize allocatedSize = 0;
+  // NOLINTNEXTLINE(readability-identifier-naming)
   mutable VkImageLayout imageLayout_ = VK_IMAGE_LAYOUT_UNDEFINED; // current image layout
   bool isImported_ = false;
+  // @fb-only
+  // NOLINTNEXTLINE(readability-identifier-naming)
+  mutable bool isForeignQueueManaged_ = false;
+  // NOLINTNEXTLINE(readability-identifier-naming)
+  mutable bool isForeignOwned_ = false;
+  // @fb-only
+  // NOLINTNEXTLINE(readability-identifier-naming)
+  mutable VkImageLayout foreignImageLayout_ = VK_IMAGE_LAYOUT_UNDEFINED;
   bool isExported_ = false;
   bool isCubemap_ = false;
   // True when the VkImage was created UNORM with VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT and a

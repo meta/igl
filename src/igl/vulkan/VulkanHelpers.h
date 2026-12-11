@@ -173,6 +173,31 @@ VkWriteDescriptorSet ivkGetWriteDescriptorSetBufferInfo(VkDescriptorSet dstSet,
                                                         uint32_t numDescriptors,
                                                         const VkDescriptorBufferInfo* pBufferInfo);
 
+typedef enum IvkImageOwnershipTransfer {
+  kIvkImageOwnershipNone,
+  kIvkImageOwnershipAcquire,
+  kIvkImageOwnershipRelease,
+} IvkImageOwnershipTransfer;
+
+typedef struct IvkImageBarrierParams {
+  VkPipelineStageFlags srcStageMask;
+  VkPipelineStageFlags dstStageMask;
+  VkImageMemoryBarrier imageBarrier;
+} IvkImageBarrierParams;
+
+/// Returns image barrier parameters without recording commands. Acquires preserve the destination
+/// layout and masks; releases use GENERAL, ALL_COMMANDS/MEMORY_WRITE to BOTTOM_OF_PIPE/no access.
+IvkImageBarrierParams ivkGetImageBarrierParams(VkImage image,
+                                               VkAccessFlags srcAccessMask,
+                                               VkAccessFlags dstAccessMask,
+                                               VkImageLayout oldImageLayout,
+                                               VkImageLayout newImageLayout,
+                                               VkPipelineStageFlags srcStageMask,
+                                               VkPipelineStageFlags dstStageMask,
+                                               VkImageSubresourceRange subresourceRange,
+                                               uint32_t queueFamilyIndex,
+                                               IvkImageOwnershipTransfer ownershipTransfer);
+
 void ivkImageMemoryBarrier(const struct VulkanFunctionTable* vt,
                            VkCommandBuffer buffer,
                            VkImage image,

@@ -1402,16 +1402,32 @@ void VulkanImage::transitionLayout(VkCommandBuffer cmdBuf,
   dstStageMask = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
 #endif // IGL_DEBUG_ENFORCE_FULL_IMAGE_BARRIER
 
-  ivkImageMemoryBarrier(&ctx_->vf_,
-                        cmdBuf,
-                        vkImage_,
-                        srcAccessMask,
-                        dstAccessMask,
-                        imageLayout_,
-                        newImageLayout,
-                        srcStageMask,
-                        dstStageMask,
-                        subresourceRange);
+  const bool acquireForeign = isForeignQueueManaged_ && isForeignOwned_ &&
+                              !ctx_->isRecordingSlot(cmdBuf);
+  const auto params =
+      ivkGetImageBarrierParams(vkImage_,
+                               srcAccessMask,
+                               dstAccessMask,
+                               acquireForeign ? foreignImageLayout_ : imageLayout_,
+                               newImageLayout,
+                               srcStageMask,
+                               dstStageMask,
+                               subresourceRange,
+                               ctx_->deviceQueues_.graphicsQueueFamilyIndex,
+                               acquireForeign ? kIvkImageOwnershipAcquire : kIvkImageOwnershipNone);
+  if (acquireForeign) {
+    isForeignOwned_ = false;
+  }
+  ctx_->vf_.vkCmdPipelineBarrier(cmdBuf,
+                                 params.srcStageMask,
+                                 params.dstStageMask,
+                                 0,
+                                 0,
+                                 nullptr,
+                                 0,
+                                 nullptr,
+                                 1,
+                                 &params.imageBarrier);
 
   ctx_->journalImageLayout(cmdBuf, *this);
   imageLayout_ = newImageLayout;
@@ -1957,6 +1973,9 @@ VulkanImage& VulkanImage::operator=(VulkanImage&& other) noexcept {
   allocatedSize = other.allocatedSize;
   imageLayout_ = other.imageLayout_;
   isImported_ = other.isImported_;
+  isForeignQueueManaged_ = other.isForeignQueueManaged_;
+  isForeignOwned_ = other.isForeignOwned_;
+  foreignImageLayout_ = other.foreignImageLayout_;
   isCubemap_ = other.isCubemap_;
   isExported_ = other.isExported_;
   exportedMemoryHandle_ = other.exportedMemoryHandle_;
@@ -1976,6 +1995,9 @@ VulkanImage& VulkanImage::operator=(VulkanImage&& other) noexcept {
 
   other.ctx_ = nullptr;
   other.vkImage_ = VK_NULL_HANDLE;
+  other.isForeignQueueManaged_ = false;
+  other.isForeignOwned_ = false;
+  other.foreignImageLayout_ = VK_IMAGE_LAYOUT_UNDEFINED;
   other.ycbcrConversion_ = VK_NULL_HANDLE;
   other.initResult_ = VK_SUCCESS;
 

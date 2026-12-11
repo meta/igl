@@ -567,6 +567,52 @@ VkResult ivkCreateGraphicsPipeline(const struct VulkanFunctionTable* vt,
   return vt->vkCreateGraphicsPipelines(device, pipelineCache, 1, &ci, NULL, outPipeline);
 }
 
+IvkImageBarrierParams ivkGetImageBarrierParams(VkImage image,
+                                               VkAccessFlags srcAccessMask,
+                                               VkAccessFlags dstAccessMask,
+                                               VkImageLayout oldImageLayout,
+                                               VkImageLayout newImageLayout,
+                                               VkPipelineStageFlags srcStageMask,
+                                               VkPipelineStageFlags dstStageMask,
+                                               VkImageSubresourceRange subresourceRange,
+                                               uint32_t queueFamilyIndex,
+                                               IvkImageOwnershipTransfer ownershipTransfer) {
+  IvkImageBarrierParams params = {
+      .srcStageMask = srcStageMask,
+      .dstStageMask = dstStageMask,
+      .imageBarrier =
+          {
+              .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+              .srcAccessMask = srcAccessMask,
+              .dstAccessMask = dstAccessMask,
+              .oldLayout = oldImageLayout,
+              .newLayout = newImageLayout,
+              .image = image,
+              .subresourceRange = subresourceRange,
+          },
+  };
+  switch (ownershipTransfer) {
+  case kIvkImageOwnershipNone:
+    break;
+  case kIvkImageOwnershipAcquire:
+    params.srcStageMask = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+    params.imageBarrier.srcAccessMask = 0;
+    params.imageBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT;
+    params.imageBarrier.dstQueueFamilyIndex = queueFamilyIndex;
+    break;
+  case kIvkImageOwnershipRelease:
+    params.srcStageMask = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+    params.dstStageMask = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
+    params.imageBarrier.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+    params.imageBarrier.dstAccessMask = 0;
+    params.imageBarrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+    params.imageBarrier.srcQueueFamilyIndex = queueFamilyIndex;
+    params.imageBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT;
+    break;
+  }
+  return params;
+}
+
 void ivkImageMemoryBarrier(const struct VulkanFunctionTable* vt,
                            VkCommandBuffer buffer,
                            VkImage image,
@@ -577,16 +623,26 @@ void ivkImageMemoryBarrier(const struct VulkanFunctionTable* vt,
                            VkPipelineStageFlags srcStageMask,
                            VkPipelineStageFlags dstStageMask,
                            VkImageSubresourceRange subresourceRange) {
-  const VkImageMemoryBarrier barrier = {
-      .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-      .srcAccessMask = srcAccessMask,
-      .dstAccessMask = dstAccessMask,
-      .oldLayout = oldImageLayout,
-      .newLayout = newImageLayout,
-      .image = image,
-      .subresourceRange = subresourceRange,
-  };
-  vt->vkCmdPipelineBarrier(buffer, srcStageMask, dstStageMask, 0, 0, NULL, 0, NULL, 1, &barrier);
+  const IvkImageBarrierParams params = ivkGetImageBarrierParams(image,
+                                                                srcAccessMask,
+                                                                dstAccessMask,
+                                                                oldImageLayout,
+                                                                newImageLayout,
+                                                                srcStageMask,
+                                                                dstStageMask,
+                                                                subresourceRange,
+                                                                0,
+                                                                kIvkImageOwnershipNone);
+  vt->vkCmdPipelineBarrier(buffer,
+                           params.srcStageMask,
+                           params.dstStageMask,
+                           0,
+                           0,
+                           NULL,
+                           0,
+                           NULL,
+                           1,
+                           &params.imageBarrier);
 }
 
 void ivkBufferBarrier(const struct VulkanFunctionTable* vt,

@@ -385,6 +385,8 @@ Result NativeHWTextureBuffer::createTextureInternal(AHardwareBuffer* hwBuffer) {
                                  true);
   vulkanImage.vkMemory_[0] = vkDeviceMemory;
   vulkanImage.extendedFormat_ = externalFormat.externalFormat;
+  vulkanImage.isForeignQueueManaged_ = ctx.features().has_VK_EXT_queue_family_foreign;
+  vulkanImage.isForeignOwned_ = vulkanImage.isForeignQueueManaged_;
 
   VkImageViewCreateInfo viewInfo = {
       .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
