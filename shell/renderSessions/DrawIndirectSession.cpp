@@ -192,7 +192,7 @@ void DrawIndirectSession::initialize() noexcept {
             {shaders::getDrawIndirectSessionVertModuleDescription(),
              shaders::getDrawIndirectSessionFragModuleDescription()}),
         false /* autoReorderModules */,
-        spark_sl::backend::CapabilityFlags{},
+        {},
         {},
         "",
         ret);
@@ -204,7 +204,7 @@ void DrawIndirectSession::initialize() noexcept {
             {shaders::getDrawIndirectSessionVertModuleDescription(),
              shaders::getDrawIndirectSessionAltFragModuleDescription()}),
         false /* autoReorderModules */,
-        spark_sl::backend::CapabilityFlags{},
+        {},
         {},
         "",
         ret);
@@ -217,7 +217,7 @@ void DrawIndirectSession::initialize() noexcept {
         getShaderSourceFactory()->makeFromModules(
             {shaders::getDrawIndirectSessionCompModuleDescription()}),
         false /* autoReorderModules */,
-        spark_sl::backend::CapabilityFlags{},
+        {},
         {},
         "",
         ret);
