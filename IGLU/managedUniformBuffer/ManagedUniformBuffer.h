@@ -61,13 +61,6 @@ class ManagedUniformBuffer {
   // return igl::UniformType::Invalid if name invalid
   [[nodiscard]] igl::UniformType getUniformType(const igl::NameHandle& name) const;
 
-  // @fb-only
-  bool updateData(const char* name, const void* data, size_t dataSize);
-  // @fb-only
-  size_t getUniformDataSize(const char* name);
-  // @fb-only
-  igl::UniformType getUniformType(const char* name) const;
-
   void bind(const igl::IDevice& device,
             const igl::IRenderPipelineState& pipelineState,
             igl::IRenderCommandEncoder& encoder);
@@ -77,12 +70,15 @@ class ManagedUniformBuffer {
 
   void* getData();
 
+  // Builds `uniformHandles_` and `uniformLUT_` from the current descriptors. The constructor
+  // calls it with the descriptors as passed. Renames after construction are picked up lazily by
+  // the next lookup; call this explicitly after renaming or reordering `uniformInfo.uniforms`
+  // to keep that rebuild off the lookup path. It is required, not just an optimization, when a
+  // mutation creates or reorders duplicate names (see `uniformInfo` above): lazy refresh cannot
+  // change which duplicate wins.
   void buildUniformLUT();
 
   [[nodiscard]] int getIndex(const igl::NameHandle& name) const;
-
-  // @fb-only
-  int getIndex(const char* name) const;
 
  private:
   // OpenGL only. When `uniformInfo.blockName` names a native uniform block in the linked program

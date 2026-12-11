@@ -393,14 +393,6 @@ int ManagedUniformBuffer::getIndex(const igl::NameHandle& name) const {
   return static_cast<int>(index);
 }
 
-// @fb-only
-int ManagedUniformBuffer::getIndex(const char* name) const {
-  if (name == nullptr) {
-    return -1;
-  }
-  return getIndex(igl::genNameHandle(std::string(name)));
-}
-
 bool ManagedUniformBuffer::updateData(const igl::NameHandle& name,
                                       const void* data,
                                       size_t dataSize) {
@@ -440,14 +432,6 @@ bool ManagedUniformBuffer::updateData(const igl::NameHandle& name,
   return false;
 }
 
-// @fb-only
-bool ManagedUniformBuffer::updateData(const char* name, const void* data, size_t dataSize) {
-  if (name == nullptr) {
-    return false;
-  }
-  return updateData(igl::genNameHandle(std::string(name)), data, dataSize);
-}
-
 size_t ManagedUniformBuffer::getUniformDataSize(const igl::NameHandle& name) {
   IGL_PROFILER_FUNCTION();
   const int index = getIndex(name);
@@ -455,14 +439,6 @@ size_t ManagedUniformBuffer::getUniformDataSize(const igl::NameHandle& name) {
     return getUniformDataSizeInternal(uniformInfo.uniforms[static_cast<size_t>(index)]);
   }
   return 0;
-}
-
-// @fb-only
-size_t ManagedUniformBuffer::getUniformDataSize(const char* name) {
-  if (name == nullptr) {
-    return 0;
-  }
-  return getUniformDataSize(igl::genNameHandle(std::string(name)));
 }
 
 // return the type of the uniform
@@ -474,14 +450,6 @@ igl::UniformType ManagedUniformBuffer::getUniformType(const igl::NameHandle& nam
     return uniformInfo.uniforms[static_cast<size_t>(index)].type;
   }
   return igl::UniformType::Invalid;
-}
-
-// @fb-only
-igl::UniformType ManagedUniformBuffer::getUniformType(const char* name) const {
-  if (name == nullptr) {
-    return igl::UniformType::Invalid;
-  }
-  return getUniformType(igl::genNameHandle(std::string(name)));
 }
 
 size_t ManagedUniformBuffer::getUniformDataSizeInternal(igl::UniformDesc& uniform) {

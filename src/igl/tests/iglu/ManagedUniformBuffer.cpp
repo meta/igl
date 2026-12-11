@@ -208,9 +208,9 @@ TEST_F(ManagedUniformBufferTest, GetUniformType) {
 }
 
 // @fb-only
-TEST_F(ManagedUniformBufferTest, GetIndexWithoutExplicitLUTBuild) {
-  // Without calling buildUniformLUT(), getIndex() still resolves every name: the constructor
-  // always builds the lookup table, even for a two-uniform buffer.
+TEST_F(ManagedUniformBufferTest, GetIndexResolvesNamesWithoutExplicitBuild) {
+  // getIndex() resolves every name with no explicit buildUniformLUT() call,
+  // even for a two-uniform buffer.
   iglu::ManagedUniformBuffer buffer(*iglDev_,
                                     {.index = 0,
                                      .length = 64,
@@ -395,10 +395,9 @@ TEST_F(ManagedUniformBufferTest, GetUniformDataSizeAndTypeWithNameHandle) {
 }
 
 // @fb-only
-TEST_F(ManagedUniformBufferTest, SmallUniformCountUsesLUTWithoutExplicitBuild) {
-  // A single-uniform buffer never gets an explicit buildUniformLUT() call here: every
-  // NameHandle lookup below is served by the constructor-built lookup table. If the
-  // constructor only built the table for large uniform counts, these lookups would miss.
+TEST_F(ManagedUniformBufferTest, SmallUniformCountResolvesByName) {
+  // Every NameHandle lookup below resolves by name for a single-uniform buffer. If lookups
+  // only worked for large uniform counts, these would miss.
   iglu::ManagedUniformBuffer buffer(*iglDev_,
                                     {.index = 0,
                                      .length = 16,
@@ -415,40 +414,12 @@ TEST_F(ManagedUniformBufferTest, SmallUniformCountUsesLUTWithoutExplicitBuild) {
   EXPECT_TRUE(buffer.updateData(IGL_NAMEHANDLE("only"), &value, sizeof(float)));
   EXPECT_EQ(*static_cast<float*>(buffer.getData()), value);
 
-  // A rename without an explicit rebuild is detected from the stale cached entry and
-  // refreshed lazily: the new name resolves and the old name no longer does.
+  // A rename without an explicit rebuild leaves the cached entry stale; the next lookup
+  // misses the cache, refreshes it lazily, and resolves the new name while the old name no
+  // longer resolves. Without the lazy refresh, the renamed lookup below would return -1.
   buffer.uniformInfo.uniforms[0].name = "renamed";
   EXPECT_EQ(buffer.getIndex(IGL_NAMEHANDLE("renamed")), 0);
   EXPECT_EQ(buffer.getIndex(IGL_NAMEHANDLE("only")), -1);
-}
-
-// @fb-only
-TEST_F(ManagedUniformBufferTest, TransitionalConstCharWrappers) {
-  iglu::ManagedUniformBuffer buffer(*iglDev_,
-                                    {.index = 0,
-                                     .length = 16,
-                                     .uniforms = {{.name = "myUniform",
-                                                   .location = 0,
-                                                   .type = UniformType::Float,
-                                                   .numElements = 1,
-                                                   .offset = 0,
-                                                   .elementStride = 0}}});
-  // The transitional const char* wrappers reject nullptr instead of dereferencing it.
-  EXPECT_EQ(buffer.getIndex(nullptr), -1);
-  EXPECT_EQ(buffer.getUniformDataSize(nullptr), 0u);
-  EXPECT_EQ(buffer.getUniformType(nullptr), UniformType::Invalid);
-  const float value = 1.0f;
-  EXPECT_FALSE(buffer.updateData(nullptr, &value, sizeof(float)));
-
-  // Valid C-string lookups keep working through the wrappers.
-  EXPECT_EQ(buffer.getIndex("myUniform"), 0);
-  EXPECT_EQ(buffer.getUniformDataSize("myUniform"), sizeof(float));
-  EXPECT_EQ(buffer.getUniformType("myUniform"), UniformType::Float);
-  const float sentinel = 2.0f;
-  EXPECT_TRUE(buffer.updateData(IGL_NAMEHANDLE("myUniform"), &sentinel, sizeof(float)));
-  EXPECT_EQ(*static_cast<float*>(buffer.getData()), sentinel);
-  EXPECT_TRUE(buffer.updateData("myUniform", &value, sizeof(float)));
-  EXPECT_EQ(*static_cast<float*>(buffer.getData()), value);
 }
 
 // @fb-only
