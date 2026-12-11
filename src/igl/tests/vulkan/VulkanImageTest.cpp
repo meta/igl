@@ -16,6 +16,7 @@
 #include <glm/common.hpp>
 #include <glm/gtc/color_space.hpp>
 #include <memory>
+#include <optional>
 #include <igl/CommandBuffer.h>
 #include <igl/CommandQueue.h>
 #include <igl/Common.h>
@@ -1666,3 +1667,66 @@ TEST_F(VulkanImageAhbFaultTest, AhbImportRetriesCleanlyAfterAPartialFailure) {
 } // namespace igl::tests
 
 #endif // IGL_PLATFORM_WINDOWS || IGL_PLATFORM_ANDROID || IGL_PLATFORM_LINUX
+
+// `selectAhbMemoryTypeIndex()` is pure, so its tests run on every platform.
+namespace igl::tests {
+
+namespace {
+constexpr uint32_t ahbTypeBit(uint32_t type) {
+  return 1u << type;
+}
+} // namespace
+
+// Types 0 and 1 are host-visible, 2 is device-local and protected, 3 is device-local.
+class VulkanImageAhbMemoryTypeTest : public ::testing::Test {
+ protected:
+  VulkanImageAhbMemoryTypeTest() {
+    properties_.memoryTypeCount = 4;
+    properties_.memoryTypes[0].propertyFlags =
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    properties_.memoryTypes[1].propertyFlags =
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+    properties_.memoryTypes[2].propertyFlags =
+        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_PROTECTED_BIT;
+    properties_.memoryTypes[3].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+  }
+
+  [[nodiscard]] std::optional<uint32_t> select(uint32_t allowedTypeBits,
+                                               VkImageCreateFlags imageCreateFlags = 0) const {
+    return vulkan::selectAhbMemoryTypeIndex(properties_, allowedTypeBits, imageCreateFlags);
+  }
+
+  VkPhysicalDeviceMemoryProperties properties_{};
+};
+
+// The task pins these tests to this file.
+// @fb-only
+TEST_F(VulkanImageAhbMemoryTypeTest, PrefersAllowedDeviceLocalType) {
+  EXPECT_EQ(select(ahbTypeBit(0) | ahbTypeBit(1) | ahbTypeBit(3)), 3u);
+}
+
+TEST_F(VulkanImageAhbMemoryTypeTest, PicksAllowedTypeWhenNoDeviceLocalTypeIsAllowed) {
+  EXPECT_EQ(select(ahbTypeBit(0)), 0u);
+  EXPECT_EQ(select(ahbTypeBit(1)), 1u);
+}
+
+TEST_F(VulkanImageAhbMemoryTypeTest, PicksProtectedTypeForProtectedImage) {
+  properties_.memoryTypes[1].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+  constexpr VkImageCreateFlags kProtectedImage = VK_IMAGE_CREATE_PROTECTED_BIT;
+  EXPECT_EQ(select(ahbTypeBit(2), kProtectedImage), 2u);
+  EXPECT_FALSE(select(ahbTypeBit(1), kProtectedImage).has_value());
+  EXPECT_EQ(select(ahbTypeBit(1) | ahbTypeBit(2), kProtectedImage), 2u);
+}
+
+TEST_F(VulkanImageAhbMemoryTypeTest, RefusesProtectedTypeForUnprotectedImage) {
+  EXPECT_FALSE(select(ahbTypeBit(2)).has_value());
+  EXPECT_EQ(select(ahbTypeBit(2) | ahbTypeBit(3)), 3u);
+}
+
+TEST_F(VulkanImageAhbMemoryTypeTest, ReportsNoAllowedType) {
+  EXPECT_FALSE(select(0).has_value());
+  EXPECT_FALSE(select(ahbTypeBit(4)).has_value());
+}
+// @fb-only
+
+} // namespace igl::tests
