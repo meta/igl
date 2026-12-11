@@ -80,6 +80,36 @@ void readPixelsByFormatFloat(IContext& context,
   }
 }
 
+/// Read pixels for 16-bit unsigned normalized texture formats (RGBA_UNorm16, RG_UNorm16,
+/// R_UNorm16). Desktop OpenGL accepts these format and type pairs. On OpenGL ES
+/// (GL_EXT_texture_norm16), the GL_RED and GL_RG reads work only where
+/// GL_IMPLEMENTATION_COLOR_READ_FORMAT and GL_IMPLEMENTATION_COLOR_READ_TYPE allow them.
+void readPixelsByFormatUNorm16(IContext& context,
+                               TextureFormat textureFormat,
+                               GLint x,
+                               GLint y,
+                               GLsizei width,
+                               GLsizei height,
+                               void* pixelBytes) {
+  if (textureFormat == TextureFormat::RGBA_UNorm16) {
+    if (IGL_DEBUG_VERIFY(
+            context.deviceFeatures().hasTextureFeature(TextureFeatures::ColorFormatRgbaUNorm16))) {
+      context.readPixels(x, y, width, height, GL_RGBA, GL_UNSIGNED_SHORT, pixelBytes);
+    }
+  } else if (textureFormat == TextureFormat::RG_UNorm16) {
+    if (IGL_DEBUG_VERIFY(
+            context.deviceFeatures().hasTextureFeature(TextureFeatures::ColorFormatRgUNorm16))) {
+      context.readPixels(x, y, width, height, GL_RG, GL_UNSIGNED_SHORT, pixelBytes);
+    }
+  } else if (textureFormat == TextureFormat::R_UNorm16) {
+    // ColorFormatRgUNorm16 covers R_UNorm16 as well as RG_UNorm16.
+    if (IGL_DEBUG_VERIFY(
+            context.deviceFeatures().hasTextureFeature(TextureFeatures::ColorFormatRgUNorm16))) {
+      context.readPixels(x, y, width, height, GL_RED, GL_UNSIGNED_SHORT, pixelBytes);
+    }
+  }
+}
+
 /// Dispatch readPixels() based on textureFormat. See copyBytesColorAttachment() for context.
 void readPixelsByFormat(IContext& context,
                         TextureFormat textureFormat,
@@ -109,6 +139,10 @@ void readPixelsByFormat(IContext& context,
   } else if (textureFormat == TextureFormat::RGBA_F32 || textureFormat == TextureFormat::RGB_F32 ||
              textureFormat == TextureFormat::RG_F32 || textureFormat == TextureFormat::R_F32) {
     readPixelsByFormatFloat(context, textureFormat, x, y, width, height, pixelBytes);
+  } else if (textureFormat == TextureFormat::RGBA_UNorm16 ||
+             textureFormat == TextureFormat::RG_UNorm16 ||
+             textureFormat == TextureFormat::R_UNorm16) {
+    readPixelsByFormatUNorm16(context, textureFormat, x, y, width, height, pixelBytes);
   } else {
     context.readPixels(x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixelBytes);
   }
