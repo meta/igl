@@ -5,11 +5,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#if defined(IGL_ANDROID_HWBUFFER_SUPPORTED)
-
 #include <gtest/gtest.h>
 
-#include <igl/android/NativeHWBuffer.h>
+#include <igl/Config.h>
+#include <igl/NameHandle.h>
+#include <igl/RenderPipelineState.h>
+#include <igl/SamplerState.h>
+
+#if defined(IGL_ANDROID_HWBUFFER_SUPPORTED)
 
 #include "../data/ShaderData.h"
 #include "../data/TextureData.h"
@@ -19,6 +22,7 @@
 #include "../util/device/TestDevice.h"
 
 #include <android/hardware_buffer.h>
+#include <igl/android/NativeHWBuffer.h>
 #include <igl/opengl/Device.h>
 #include <igl/opengl/egl/PlatformDevice.h>
 #include <igl/vulkan/Device.h>
@@ -47,7 +51,7 @@ class NativeHWTextureBufferTest : public igl::android::INativeHWTextureBuffer {
 TEST_F(NativeHWBufferTest, BasicGetNativeHWFormat) {
   EXPECT_EQ(getNativeHWFormat(TextureFormat::RGBX_UNorm8), AHARDWAREBUFFER_FORMAT_R8G8B8_UNORM);
   EXPECT_EQ(getNativeHWFormat(TextureFormat::RGBA_UNorm8), AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM);
-  EXPECT_EQ(getNativeHWFormat(TextureFormat::B5G6R5_UNorm), AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM);
+  EXPECT_EQ(getNativeHWFormat(TextureFormat::R5G6B5_UNorm), AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM);
   EXPECT_EQ(getNativeHWFormat(TextureFormat::RGBA_F16), AHARDWAREBUFFER_FORMAT_R16G16B16A16_FLOAT);
   EXPECT_EQ(getNativeHWFormat(TextureFormat::RGB10_A2_UNorm_Rev),
             AHARDWAREBUFFER_FORMAT_R10G10B10A2_UNORM);
@@ -71,7 +75,7 @@ TEST_F(NativeHWBufferTest, BasicGetIglFormat) {
   EXPECT_EQ(igl::android::getIglFormat(AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM),
             TextureFormat::RGBA_UNorm8);
   EXPECT_EQ(igl::android::getIglFormat(AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM),
-            TextureFormat::B5G6R5_UNorm);
+            TextureFormat::R5G6B5_UNorm);
   EXPECT_EQ(igl::android::getIglFormat(AHARDWAREBUFFER_FORMAT_R16G16B16A16_FLOAT),
             TextureFormat::RGBA_F16);
   EXPECT_EQ(igl::android::getIglFormat(AHARDWAREBUFFER_FORMAT_R10G10B10A2_UNORM),
@@ -91,22 +95,21 @@ TEST_F(NativeHWBufferTest, BasicGetIglFormat) {
 }
 
 TEST_F(NativeHWBufferTest, getNativeHWBufferUsage) {
-  EXPECT_TRUE(getNativeHWBufferUsage(TextureDesc::TextureUsageBits::Sampled) |
-              AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE);
-  EXPECT_TRUE(getNativeHWBufferUsage(TextureDesc::TextureUsageBits::Storage) |
-              AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
-  EXPECT_TRUE(getNativeHWBufferUsage(TextureDesc::TextureUsageBits::Attachment) |
-              AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT);
+  EXPECT_EQ(getNativeHWBufferUsage(TextureDesc{.usage = TextureDesc::TextureUsageBits::Sampled}),
+            AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE);
+  EXPECT_EQ(getNativeHWBufferUsage(TextureDesc{.usage = TextureDesc::TextureUsageBits::Storage}),
+            AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER);
+  EXPECT_EQ(getNativeHWBufferUsage(TextureDesc{.usage = TextureDesc::TextureUsageBits::Attachment}),
+            AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT);
 }
 
 TEST_F(NativeHWBufferTest, getIglBufferUsage) {
-  EXPECT_TRUE(getIglBufferUsage(AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE) |
-              TextureDesc::TextureUsageBits::Sampled);
-  EXPECT_TRUE(getIglBufferUsage(AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN |
-                                AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN) |
-              TextureDesc::TextureUsageBits::Storage);
-  EXPECT_TRUE(getIglBufferUsage(AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT) |
-              TextureDesc::TextureUsageBits::Attachment);
+  EXPECT_EQ(getIglBufferUsage(AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE),
+            TextureDesc::TextureUsageBits::Sampled);
+  EXPECT_EQ(getIglBufferUsage(AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER),
+            TextureDesc::TextureUsageBits::Storage);
+  EXPECT_EQ(getIglBufferUsage(AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT),
+            TextureDesc::TextureUsageBits::Attachment);
 }
 
 // resolveAHBImportUsage is protected; expose it to the test through a subclass.
@@ -157,7 +160,9 @@ TEST_F(NativeHWBufferTest, allocateNativeHWBuffer) {
   EXPECT_EQ(hwbDesc.width, 100);
   EXPECT_EQ(hwbDesc.height, 100);
   EXPECT_EQ(hwbDesc.layers, 1);
-  EXPECT_EQ(hwbDesc.usage, AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE);
+  EXPECT_EQ(hwbDesc.usage,
+            AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN |
+                AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
 }
 
 TEST_F(NativeHWBufferTest, LockBuffer) {
@@ -188,8 +193,6 @@ TEST_F(NativeHWBufferTest, LockBuffer) {
     EXPECT_EQ(outRange.height, 100);
     EXPECT_EQ(outRange.layer, 1);
     EXPECT_EQ(outRange.mipLevel, 1);
-
-    lockGuard.~LockGuard();
   }
 
   AHardwareBuffer_release(hwBuffer);
@@ -220,7 +223,9 @@ class NativeHWBufferTextureTest : public ::testing::Test {
     } else if (TBackendType == igl::BackendType::Vulkan) {
       iglDev_ = util::device::createTestDevice(igl::BackendType::Vulkan);
     } else {
-      static_assert("Unsupported backend");
+      static_assert(TBackendType == igl::BackendType::OpenGL ||
+                        TBackendType == igl::BackendType::Vulkan,
+                    "Unsupported backend");
     }
     ASSERT_TRUE(iglDev_ != nullptr);
 
