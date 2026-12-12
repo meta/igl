@@ -109,21 +109,6 @@ SubmitHandle CommandQueue::endCommandBuffer(VulkanContext& ctx,
     ctx.stagingDevice_->mergeRegionsAndFreeBuffers();
     return submitHandle.handle();
   };
-  // discard() takes only the current command buffer. One that executes slots of reusable command
-  // buffers gives back its Vulkan command buffer even after a later one was acquired, as it does
-  // when it is destroyed without being submitted, and gives back its slots.
-  const auto discard = [&ctx, cmdBuffer]() {
-    if (!cmdBuffer->executesSlots_) {
-      ctx.immediate_->discard(*cmdBuffer->wrapper_);
-      return;
-    }
-    if (cmdBuffer->wrapper_->handle == ctx.immediate_->getNextSubmitHandle()) {
-      ctx.immediate_->discard(*cmdBuffer->wrapper_);
-    } else {
-      ctx.immediate_->release(*cmdBuffer->wrapper_);
-    }
-    cmdBuffer->releaseExecutedSlots({});
-  };
   // the timeline value a presenting submission signals, which the next acquire of its swapchain
   // image waits for once the submission is queued
   uint64_t timelineSignalValue = 0;
@@ -137,13 +122,13 @@ SubmitHandle CommandQueue::endCommandBuffer(VulkanContext& ctx,
           ctx.swapchain_->getFrameNumber() + ctx.swapchain_->getNumSwapchainImages();
       if (!ctx.immediate_->signalSemaphore(ctx.timelineSemaphore_->getVkSemaphore(),
                                            timelineSignalValue)) {
-        discard();
+        cmdBuffer->discard(true);
         return finishCommandBuffer({});
       }
     } else {
       // this can be removed once we switch to timeline semaphores
       if (!ctx.immediate_->waitSemaphore(ctx.swapchain_->getSemaphore())) {
-        discard();
+        cmdBuffer->discard(true);
         return finishCommandBuffer({});
       }
     }
@@ -165,10 +150,13 @@ SubmitHandle CommandQueue::endCommandBuffer(VulkanContext& ctx,
       return 0;
     }
   }
-  const auto submitHandle =
-      ctx.immediate_->submit(cmdBuffer->wrapper_ ? *cmdBuffer->wrapper_ : ctx.immediate_->acquire(),
-                             presentationSemaphore,
-                             slot ? slot->commands.front() : VK_NULL_HANDLE);
+  VkResult submitResult = VK_SUCCESS;
+  const auto submitHandle = ctx.submitWithForeignImages(
+      cmdBuffer->foreignImages_,
+      cmdBuffer->wrapper_ ? *cmdBuffer->wrapper_ : ctx.immediate_->acquire(),
+      submitResult,
+      presentationSemaphore,
+      slot ? slot->commands.front() : VK_NULL_HANDLE);
   // the draw statistics count the draws of the slots that run
   if (slot) {
     // A run that Vulkan did not queue ran none of the slot's commands: the slot keeps its last run.
@@ -191,7 +179,7 @@ SubmitHandle CommandQueue::endCommandBuffer(VulkanContext& ctx,
   // A timed submission that Vulkan did not accept ran none of its query resets and timestamps:
   // its slot is not marked as measured, so the queries' previous values are never read as its
   // measurement.
-  if (timer && !submitHandle.empty() && ctx.immediate_->lastSubmitResult_ == VK_SUCCESS) {
+  if (timer && !submitHandle.empty() && submitResult == VK_SUCCESS) {
     timer->submitted(cmdBuffer->timerSlot_, submitHandle);
   }
 
@@ -214,7 +202,7 @@ SubmitHandle CommandQueue::endCommandBuffer(VulkanContext& ctx,
     ctx.pruneTextures();
   }
   if (!cmdBuffer->reusable_) {
-    if (!submitHandle.empty() && ctx.immediate_->lastSubmitResult_ == VK_SUCCESS) {
+    if (!submitHandle.empty() && submitResult == VK_SUCCESS) {
       cmdBuffer->acceptedSubmitHandle_ = submitHandle;
     } else if (submitHandle == ctx.immediate_->unqueuedSubmission_) {
       forgetRejectedLayouts(ctx);

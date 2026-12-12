@@ -56,6 +56,7 @@ struct BindingsBuffers;
 struct BindingsTextures;
 struct BindingsStorageImages;
 struct DescriptorPoolsArenas;
+struct ForeignImageJournal;
 struct ImageLayoutJournal;
 struct VulkanContextImpl;
 struct VulkanImageCreateInfo;
@@ -289,6 +290,25 @@ class VulkanContext final {
   /// runs later, and as many times as the slot runs
   [[nodiscard]] bool isRecordingSlot(VkCommandBuffer cmdBuf) const;
 
+  /// @brief Registers a one-shot command buffer's foreign-image journal when the extension is on.
+  void beginForeignImageJournal(ForeignImageJournal& journal, VkCommandBuffer cmdBuf);
+  /// @brief Releases acquired images, submits the buffer, and restores them if nothing queued.
+  [[nodiscard]] VulkanImmediateCommands::SubmitHandle submitWithForeignImages(
+      ForeignImageJournal& journal,
+      const VulkanImmediateCommands::CommandBufferWrapper& wrapper,
+      VkResult& outResult,
+      VkSemaphore presentationSemaphore = VK_NULL_HANDLE,
+      VkCommandBuffer nextCmdBuf = VK_NULL_HANDLE);
+  /// @brief Records an acquired image's final layout; returns true for its first foreign acquire.
+  [[nodiscard]] bool trackForeignImage(VkCommandBuffer cmdBuf,
+                                       const VulkanImage& image,
+                                       VkImageLayout layout,
+                                       const VkImageSubresourceRange& range) const;
+  /// @brief Releases every image acquired by this journal to the foreign queue in GENERAL.
+  void releaseForeignImages(ForeignImageJournal& journal) const;
+  /// @brief Removes the journal, restoring its images' initial state if nothing queued.
+  void finishForeignImages(ForeignImageJournal& journal, bool submitted);
+
   bool areValidationLayersEnabled() const;
 
   void* IGL_NULLABLE getVmaAllocator() const;
@@ -475,6 +495,7 @@ class VulkanContext final {
 
   // the journals of the reusable command buffers that record a slot now
   std::vector<ImageLayoutJournal*> imageLayoutJournals_;
+  std::vector<ForeignImageJournal*> foreignImageJournals_;
 
   VkPipelineCache pipelineCache_ = VK_NULL_HANDLE;
 

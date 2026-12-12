@@ -16,6 +16,7 @@
 #include <optional>
 #include <vulkan/vulkan_android.h>
 #include <igl/Macros.h>
+#include <igl/vulkan/CommandBuffer.h>
 #include <igl/vulkan/Device.h>
 #include <igl/vulkan/VulkanContext.h>
 #include <igl/vulkan/VulkanEnumToString.h>
@@ -473,11 +474,8 @@ Result NativeHWTextureBuffer::uploadInternal(TextureType /*type*/,
     return result;
   }
 
-  // The underlying VkImage was created with VK_IMAGE_LAYOUT_UNDEFINED and the pixel
-  // upload above happens through the AHardwareBuffer CPU lock path (no GPU commands).
-  // Without an explicit layout transition, the image stays in UNDEFINED, which is
-  // not legal to sample from in shaders. Transition to SHADER_READ_ONLY_OPTIMAL via
-  // a one-shot immediate command buffer so subsequent draws can sample the texture.
+  // The CPU upload is followed by a one-shot layout transition. Foreign-managed images finish in
+  // GENERAL, and render-pass dependencies transition them again before sampling.
   if (texture_) {
     const VkImageSubresourceRange subresourceRange = {
         .aspectMask = [numPlanes = igl::vulkan::getNumImagePlanes(
@@ -499,6 +497,8 @@ Result NativeHWTextureBuffer::uploadInternal(TextureType /*type*/,
 
     auto& ctx = device_.getVulkanContext();
     const auto& wrapper = ctx.immediate_->acquire();
+    ForeignImageJournal foreignImages;
+    ctx.beginForeignImageJournal(foreignImages, wrapper.cmdBuf);
     texture_->image.transitionLayout(wrapper.cmdBuf,
                                      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                                      VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
@@ -506,7 +506,12 @@ Result NativeHWTextureBuffer::uploadInternal(TextureType /*type*/,
                                          VK_PIPELINE_STAGE_VERTEX_SHADER_BIT |
                                          VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                                      subresourceRange);
-    ctx.immediate_->submit(wrapper);
+    VkResult submitResult = VK_SUCCESS;
+    const auto submitHandle = ctx.submitWithForeignImages(foreignImages, wrapper, submitResult);
+    if (submitHandle.empty() || submitResult != VK_SUCCESS) {
+      return Result(Result::Code::RuntimeError,
+                    "Cannot submit the hardware-buffer upload command buffer");
+    }
   }
 
   return result;

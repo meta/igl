@@ -1402,8 +1402,9 @@ void VulkanImage::transitionLayout(VkCommandBuffer cmdBuf,
   dstStageMask = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
 #endif // IGL_DEBUG_ENFORCE_FULL_IMAGE_BARRIER
 
-  const bool acquireForeign = isForeignQueueManaged_ && isForeignOwned_ &&
-                              !ctx_->isRecordingSlot(cmdBuf);
+  const bool acquireForeign =
+      isForeignQueueManaged_ &&
+      ctx_->trackForeignImage(cmdBuf, *this, newImageLayout, subresourceRange);
   const auto params =
       ivkGetImageBarrierParams(vkImage_,
                                srcAccessMask,

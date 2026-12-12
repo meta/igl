@@ -36,6 +36,20 @@ struct ImageLayoutJournal {
   std::vector<Layout> layouts;
 };
 
+/// @brief Foreign images acquired by a one-shot command buffer, with their rollback state and
+/// the layouts from which that command buffer releases them.
+struct ForeignImageJournal {
+  struct AcquiredImage {
+    const VulkanImage* image{nullptr};
+    VkImageLayout initialLayout{VK_IMAGE_LAYOUT_UNDEFINED};
+    VkImageLayout initialForeignLayout{VK_IMAGE_LAYOUT_UNDEFINED};
+    VkImageLayout layout{VK_IMAGE_LAYOUT_UNDEFINED};
+    VkImageSubresourceRange range{};
+  };
+  VkCommandBuffer cmdBuf{VK_NULL_HANDLE};
+  std::vector<AcquiredImage> images;
+};
+
 /// @brief This class implements the igl::ICommandBuffer interface for Vulkan
 class CommandBuffer final : public ICommandBuffer,
                             public std::enable_shared_from_this<CommandBuffer> {
@@ -126,10 +140,12 @@ class CommandBuffer final : public ICommandBuffer,
   /// be detected; one of another Vulkan device fails with Result::Code::ArgumentInvalid.
   void executeCommands(ICommandBuffer& reusable, Result* IGL_NULLABLE outResult);
 
+  // @fb-only
   [[nodiscard]] bool isReusable() const {
     return reusable_ != nullptr;
   }
 
+  // @fb-only
   [[nodiscard]] bool belongsTo(const VulkanContext& ctx) const noexcept {
     return &ctx_ == &ctx;
   }
@@ -142,6 +158,7 @@ class CommandBuffer final : public ICommandBuffer,
     return wrapper_ ? wrapper_->cmdBuf : getReusableVkCommandBuffer();
   }
 
+  // @fb-only
   [[nodiscard]] VulkanImmediateCommands::SubmitHandle getNextSubmitHandle() const {
     return wrapper_ ? wrapper_->handle : handle_;
   }
@@ -182,6 +199,7 @@ class CommandBuffer final : public ICommandBuffer,
                       const TextureRangeDesc& srcRange,
                       const TextureRangeDesc& destRange);
 
+  // @fb-only
   [[nodiscard]] bool isFromSwapchain() const {
     return isFromSwapchain_;
   }
@@ -297,6 +315,11 @@ class CommandBuffer final : public ICommandBuffer,
   /// recordings.
   void releaseExecutedSlots(VulkanImmediateCommands::SubmitHandle submission);
 
+  /// @brief Discards this one-shot command buffer and restores its acquired foreign images,
+  /// optionally clearing its injected semaphores.
+  void discard(bool clearInjectedSemaphores);
+
+  ForeignImageJournal foreignImages_{};
   VulkanContext& ctx_;
   // null for a reusable command buffer
   const VulkanImmediateCommands::CommandBufferWrapper* IGL_NULLABLE wrapper_ = nullptr;

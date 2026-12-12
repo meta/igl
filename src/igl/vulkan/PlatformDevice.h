@@ -60,10 +60,12 @@ class PlatformDevice : public IPlatformDevice {
 #if defined(IGL_ANDROID_HWBUFFER_SUPPORTED)
   std::shared_ptr<ITexture> createTextureWithSharedMemory(const TextureDesc& desc,
                                                           Result* IGL_NULLABLE outResult) const;
+  /// With automatic foreign queue ownership, only one open command buffer may use this
+  /// texture at a time. Submit or discard that recording before using it in another.
   std::shared_ptr<ITexture> createTextureWithSharedMemory(AHardwareBuffer* buffer,
                                                           Result* IGL_NULLABLE outResult) const;
-  /// `dataSpace` is the buffer's Android dataspace as AImage_getDataSpace() reports it, or 0 when
-  /// unknown.
+  /// The same command buffer limit applies to this overload. `dataSpace` is the buffer's
+  /// Android dataspace as AImage_getDataSpace() reports it, or 0 when unknown.
   std::shared_ptr<ITexture> createTextureWithSharedMemory(AHardwareBuffer* buffer,
                                                           int32_t dataSpace,
                                                           Result* IGL_NULLABLE outResult) const;

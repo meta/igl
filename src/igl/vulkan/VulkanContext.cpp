@@ -752,6 +752,12 @@ VulkanContext::~VulkanContext() {
     waitIdle();
   }
 
+  for (auto* journal : foreignImageJournals_) {
+    journal->images.clear();
+    journal->cmdBuf = VK_NULL_HANDLE;
+  }
+  foreignImageJournals_.clear();
+
 #if defined(IGL_WITH_TRACY_GPU)
   if (tracyCtx_) {
     TracyVkDestroy(tracyCtx_);
@@ -1944,17 +1950,31 @@ std::unique_ptr<VulkanImage> VulkanContext::createImageFromFileDescriptor(
 void VulkanContext::pruneTextures() {
   IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_DESTROY);
 
-  // here we remove deleted textures - everything which has only 1 reference is owned by this
-  // context and can be released safely. Releasing a texture view can leave its base texture with
-  // only this context's reference, so repeat until nothing more is released.
+  // Releasing a texture view can leave its base texture with only this context's reference,
+  // so repeat until no unreferenced texture outside an active foreign acquisition remains.
   bool released = true;
   while (released) {
     released = false;
     for (uint32_t i = 1; i < static_cast<uint32_t>(textures_.objects_.size()); i++) {
-      if (textures_.objects_[i] && textures_.objects_[i].use_count() == 1) {
-        textures_.destroy(textures_.getHandle(i));
-        released = true;
+      const auto& texture = textures_.objects_[i];
+      if (!texture || texture.use_count() != 1) {
+        continue;
       }
+      const bool isAcquired = std::any_of(
+          foreignImageJournals_.begin(),
+          foreignImageJournals_.end(),
+          [&texture](const ForeignImageJournal* journal) {
+            return std::any_of(journal->images.begin(),
+                               journal->images.end(),
+                               [&texture](const ForeignImageJournal::AcquiredImage& acquired) {
+                                 return acquired.image == &texture->image;
+                               });
+          });
+      if (isAcquired) {
+        continue;
+      }
+      textures_.destroy(textures_.getHandle(i));
+      released = true;
     }
   }
 }
@@ -2879,6 +2899,122 @@ bool VulkanContext::isRecordingSlot(VkCommandBuffer cmdBuf) const {
       imageLayoutJournals_.begin(),
       imageLayoutJournals_.end(),
       [cmdBuf](const ImageLayoutJournal* journal) { return journal->cmdBuf == cmdBuf; });
+}
+
+void VulkanContext::beginForeignImageJournal(ForeignImageJournal& journal, VkCommandBuffer cmdBuf) {
+  IGL_PROFILER_FUNCTION();
+  IGL_ENSURE_VULKAN_CONTEXT_THREAD(this);
+  if (cmdBuf != VK_NULL_HANDLE && features().has_VK_EXT_queue_family_foreign) {
+    journal.cmdBuf = cmdBuf;
+    foreignImageJournals_.push_back(&journal);
+  }
+}
+
+VulkanImmediateCommands::SubmitHandle VulkanContext::submitWithForeignImages(
+    ForeignImageJournal& journal,
+    const VulkanImmediateCommands::CommandBufferWrapper& wrapper,
+    VkResult& outResult,
+    VkSemaphore presentationSemaphore,
+    VkCommandBuffer nextCmdBuf) {
+  IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_SUBMIT);
+  IGL_ENSURE_VULKAN_CONTEXT_THREAD(this);
+  releaseForeignImages(journal);
+  const auto submitHandle = immediate_->submit(wrapper, presentationSemaphore, nextCmdBuf);
+  outResult = immediate_->lastSubmitResult_;
+  finishForeignImages(journal, submitHandle != immediate_->unqueuedSubmission_);
+  return submitHandle;
+}
+
+bool VulkanContext::trackForeignImage(VkCommandBuffer cmdBuf,
+                                      const VulkanImage& image,
+                                      VkImageLayout layout,
+                                      const VkImageSubresourceRange& range) const {
+  IGL_PROFILER_FUNCTION();
+  IGL_ENSURE_VULKAN_CONTEXT_THREAD(this);
+  const auto journal =
+      std::find_if(foreignImageJournals_.begin(),
+                   foreignImageJournals_.end(),
+                   [cmdBuf](const ForeignImageJournal* entry) { return entry->cmdBuf == cmdBuf; });
+  if (journal == foreignImageJournals_.end()) {
+    return false;
+  }
+  auto& images = (*journal)->images;
+  const auto acquired = std::find_if(
+      images.begin(), images.end(), [&image](const ForeignImageJournal::AcquiredImage& entry) {
+        return entry.image == &image;
+      });
+  if (acquired != images.end()) {
+    acquired->layout = layout;
+    return false;
+  }
+  if (!image.isForeignOwned_) {
+    IGL_DEBUG_ABORT("A foreign-managed image can be used by only one open command buffer");
+    IGL_LOG_ERROR_ONCE("An imported image is held by another open command buffer\n");
+    return false;
+  }
+  images.push_back({.image = &image,
+                    .initialLayout = image.imageLayout_,
+                    .initialForeignLayout = image.foreignImageLayout_,
+                    .layout = layout,
+                    .range = range});
+  return true;
+}
+
+void VulkanContext::releaseForeignImages(ForeignImageJournal& journal) const {
+  IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_SUBMIT);
+  IGL_ENSURE_VULKAN_CONTEXT_THREAD(this);
+  for (const auto& acquired : journal.images) {
+    const VulkanImage& image = *acquired.image;
+    const auto params = ivkGetImageBarrierParams(image.vkImage_,
+                                                 0,
+                                                 0,
+                                                 image.isForeignQueueManaged_ ? acquired.layout
+                                                                              : image.imageLayout_,
+                                                 VK_IMAGE_LAYOUT_GENERAL,
+                                                 0,
+                                                 0,
+                                                 acquired.range,
+                                                 deviceQueues_.graphicsQueueFamilyIndex,
+                                                 kIvkImageOwnershipRelease);
+    vf_.vkCmdPipelineBarrier(journal.cmdBuf,
+                             params.srcStageMask,
+                             params.dstStageMask,
+                             0,
+                             0,
+                             nullptr,
+                             0,
+                             nullptr,
+                             1,
+                             &params.imageBarrier);
+    journalImageLayout(journal.cmdBuf, image);
+    image.imageLayout_ = VK_IMAGE_LAYOUT_GENERAL;
+    image.foreignImageLayout_ = VK_IMAGE_LAYOUT_GENERAL;
+    image.isForeignOwned_ = true;
+  }
+}
+
+void VulkanContext::finishForeignImages(ForeignImageJournal& journal, bool submitted) {
+  IGL_PROFILER_FUNCTION();
+  IGL_ENSURE_VULKAN_CONTEXT_THREAD(this);
+  if (journal.cmdBuf == VK_NULL_HANDLE) {
+    return;
+  }
+  if (!submitted) {
+    for (const auto& acquired : journal.images) {
+      const VulkanImage& image = *acquired.image;
+      journalImageLayout(VK_NULL_HANDLE, image);
+      image.imageLayout_ = acquired.initialLayout;
+      image.foreignImageLayout_ = acquired.initialForeignLayout;
+      image.isForeignOwned_ = true;
+    }
+  }
+  const auto entry =
+      std::find(foreignImageJournals_.begin(), foreignImageJournals_.end(), &journal);
+  if (entry != foreignImageJournals_.end()) {
+    foreignImageJournals_.erase(entry);
+  }
+  journal.images.clear();
+  journal.cmdBuf = VK_NULL_HANDLE;
 }
 
 void VulkanContext::deferredTask(std::packaged_task<void()>&& task, SubmitHandle handle) const {
