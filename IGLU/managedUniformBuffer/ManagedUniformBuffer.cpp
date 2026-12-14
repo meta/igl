@@ -32,6 +32,19 @@ size_t getMaxBindBytesBytes(const igl::IDevice& device) {
   return device.getFeatureLimits(igl::DeviceFeatureLimits::MaxBindBytesBytes, maxBytes) ? maxBytes
                                                                                         : 0;
 }
+
+// CRC32 of a descriptor's current name, from the same igl::iglCrc32 that backs
+// igl::NameHandle identity (hardware-accelerated on ARM; a table loop elsewhere).
+// Comparing this integer against the CRC cached at rebuild time detects a
+// renamed, reordered, or replaced descriptor in every build, with no string
+// comparison deciding the result and no allocation on the lookup path. Its collision semantics are
+// exactly NameHandle's: wherever CHECK_VALID_CRC is compiled out, a name that
+// collides with a schema name by CRC32 already resolves as that name, and the
+// exact cached-name string comparison still runs in addition where
+// IGL_DEBUG_ABORT_ENABLED is enabled.
+uint32_t descriptorNameCrc(const std::string& name) {
+  return igl::iglCrc32(name.c_str(), name.size());
+}
 } // namespace
 
 // NOLINTNEXTLINE(bugprone-exception-escape)
@@ -219,9 +232,14 @@ void ManagedUniformBuffer::bind(const igl::IDevice& device,
     }
     for (size_t i = 0; i < uniformInfo.uniforms.size(); ++i) {
       auto& uniform = uniformInfo.uniforms[i];
-      if (uniformHandles_[i].toString() != uniform.name) {
-        // Same-size rename, reorder, or replacement; refresh so this and later uniforms
-        // pair each descriptor with its own handle.
+      // Same-size rename, reorder, or replacement; refresh so this and later uniforms
+      // pair each descriptor with its own handle and cannot select a stale shader
+      // location. Bind validates the exact cached name in every build: bind is not
+      // the per-lookup hot path, and OpenGL pipeline reflection can fall back to an
+      // exact-name attribute match, which a CRC compare alone cannot rule out for a
+      // CRC-colliding rename.
+      bool staleHandle = uniformHandles_[i].toString() != uniform.name;
+      if (staleHandle) {
         buildUniformLUT();
       }
       // Since the backend is opengl, getIndexByName's igl::ShaderStage parameter is ignored and
@@ -276,9 +294,14 @@ void ManagedUniformBuffer::bind(const igl::IDevice& device,
     }
     for (size_t i = 0; i < uniformInfo.uniforms.size(); ++i) {
       auto& uniform = uniformInfo.uniforms[i];
-      if (uniformHandles_[i].toString() != uniform.name) {
-        // Same-size rename, reorder, or replacement; refresh so this and later uniforms
-        // pair each descriptor with its own handle.
+      // Same-size rename, reorder, or replacement; refresh so this and later uniforms
+      // pair each descriptor with its own handle and cannot select a stale shader
+      // location. Bind validates the exact cached name in every build: bind is not
+      // the per-lookup hot path, and OpenGL pipeline reflection can fall back to an
+      // exact-name attribute match, which a CRC compare alone cannot rule out for a
+      // CRC-colliding rename.
+      bool staleHandle = uniformHandles_[i].toString() != uniform.name;
+      if (staleHandle) {
         buildUniformLUT();
       }
       uniform.location = pipelineState.getIndexByName(uniformHandles_[i]);
@@ -318,8 +341,11 @@ void ManagedUniformBuffer::rebuildUniformLUT() const {
   // reorder, addition, or removal must not retain handles derived from older descriptors.
   uniformHandles_.clear();
   uniformHandles_.reserve(uniformInfo.uniforms.size());
+  uniformNameCrcs_.clear();
+  uniformNameCrcs_.reserve(uniformInfo.uniforms.size());
   for (const auto& uniform : uniformInfo.uniforms) {
     uniformHandles_.emplace_back(igl::genNameHandle(uniform.name));
+    uniformNameCrcs_.push_back(descriptorNameCrc(uniform.name));
   }
   uniformLUT_ = std::make_unique<std::unordered_map<uint32_t, size_t>>();
   uniformLUT_->reserve(uniformHandles_.size());
@@ -336,7 +362,17 @@ int ManagedUniformBuffer::getIndex(const igl::NameHandle& name) const {
   IGL_PROFILER_FUNCTION();
   // At most one refresh per lookup: a miss or a stale entry means the descriptors changed
   // without an explicit rebuild (addition, removal, rename, reorder, or same-size
-  // replacement), so rebuild once and resolve against the fresh table.
+  // replacement), so rebuild once and resolve against the fresh table. Staleness is
+  // detected in every build by integer CRC compare - recomputing the
+  // resolved descriptor's name CRC, and, on a miss, scanning cached CRCs -
+  // so no string
+  // comparison decides a lookup in any build (one runs in addition only where
+  // validation is enabled, to surface CRC collisions) and no caller has to remember an
+  // explicit rebuild after editing the public descriptor list. Where
+  // IGL_DEBUG_ABORT_ENABLED is enabled, the cached-name string comparison runs in
+  // addition, following the CHECK_VALID_CRC precedent in NameHandle.h: it, not the
+  // CRC compare, is what surfaces a query whose name collides with a schema name
+  // (same CRC, different name) in those builds.
   bool rebuilt = false;
   const auto refreshOnce = [&]() {
     if (!rebuilt) {
@@ -354,10 +390,14 @@ int ManagedUniformBuffer::getIndex(const igl::NameHandle& name) const {
     }
     // A miss on an unchanged buffer must not rebuild: concurrent const lookups share
     // this cache, and replacing it under a traversing reader would be unsafe. Refresh
-    // only when the descriptors actually diverged from the cached names.
+    // only when the descriptors actually diverged from the cached handles, detected
+    // by integer CRC compare per descriptor.
     bool diverged = uniformHandles_.size() != uniformInfo.uniforms.size();
     for (size_t i = 0; !diverged && i < uniformHandles_.size(); ++i) {
-      diverged = uniformHandles_[i].toString() != uniformInfo.uniforms[i].name;
+      diverged = descriptorNameCrc(uniformInfo.uniforms[i].name) != uniformNameCrcs_[i];
+#if IGL_DEBUG_ABORT_ENABLED
+      diverged = diverged || uniformHandles_[i].toString() != uniformInfo.uniforms[i].name;
+#endif
     }
     if (!diverged) {
       return -1;
@@ -369,8 +409,18 @@ int ManagedUniformBuffer::getIndex(const igl::NameHandle& name) const {
     }
   }
   size_t index = search->second;
-  if (index >= uniformInfo.uniforms.size() ||
-      uniformHandles_[index].toString() != uniformInfo.uniforms[index].name) {
+  // The resolved descriptor must still carry the queried name; an integer bound
+  // check plus this CRC recompute catch a descriptor renamed, reordered,
+  // or replaced at the
+  // same size, so a lookup can never resolve to a different uniform's slot.
+  bool stale = index >= uniformInfo.uniforms.size() ||
+               descriptorNameCrc(uniformInfo.uniforms[index].name) != uniformNameCrcs_[index];
+#if IGL_DEBUG_ABORT_ENABLED
+  if (!stale) {
+    stale = uniformHandles_[index].toString() != uniformInfo.uniforms[index].name;
+  }
+#endif
+  if (stale) {
     if (rebuilt) {
       return -1;
     }

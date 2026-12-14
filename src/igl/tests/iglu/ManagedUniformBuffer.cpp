@@ -414,9 +414,8 @@ TEST_F(ManagedUniformBufferTest, SmallUniformCountResolvesByName) {
   EXPECT_TRUE(buffer.updateData(IGL_NAMEHANDLE("only"), &value, sizeof(float)));
   EXPECT_EQ(*static_cast<float*>(buffer.getData()), value);
 
-  // A rename without an explicit rebuild leaves the cached entry stale; the next lookup
-  // misses the cache, refreshes it lazily, and resolves the new name while the old name no
-  // longer resolves. Without the lazy refresh, the renamed lookup below would return -1.
+  // A rename without an explicit rebuild must refresh the cached lookup even when
+  // validation is disabled.
   buffer.uniformInfo.uniforms[0].name = "renamed";
   EXPECT_EQ(buffer.getIndex(IGL_NAMEHANDLE("renamed")), 0);
   EXPECT_EQ(buffer.getIndex(IGL_NAMEHANDLE("only")), -1);
@@ -571,7 +570,6 @@ TEST_F(ManagedUniformBufferTest, SameSizeReplacementRefreshesLookups) {
   EXPECT_EQ(static_cast<float*>(buffer.getData())[1], appendedValue);
   EXPECT_EQ(static_cast<float*>(buffer.getData())[2], keptValue);
 }
-
 // @fb-only
 TEST_F(ManagedUniformBufferTest, RenameAcrossCrcCollisionRefreshesBeforeLookup) {
   // "plumless" and "buckeroo" share CRC 0x4ddb0c25. Renaming the sole descriptor across

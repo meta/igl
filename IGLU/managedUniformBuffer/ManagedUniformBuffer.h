@@ -40,9 +40,18 @@ class ManagedUniformBuffer {
  public:
   igl::Result result;
   // Mutating `uniformInfo.uniforms` after construction (renaming, reordering, adding, or
-  // removing descriptors): lookups and bind refresh the lookup table lazily when they
-  // detect a stale entry, so mutations take effect on the next lookup or bind without an
-  // explicit rebuild; buildUniformLUT() refreshes eagerly. One exception: creating or
+  // removing descriptors): lookups and the OpenGL per-uniform bind fallback refresh the
+  // lookup table lazily when they detect a stale entry, so mutations take effect on the
+  // next lookup or per-uniform bind without an explicit rebuild; buildUniformLUT()
+  // refreshes eagerly. Additions and removals are detected in every build by size
+  // compare; same-size renames, reorders, and replacements are detected in every
+  // build by integer CRC compare against the descriptors' current names, with no
+  // string comparison deciding a lookup (where IGL_DEBUG_ABORT_ENABLED is enabled,
+  // a cached-name string comparison runs in addition on the lookup path, as in
+  // NameHandle's CHECK_VALID_CRC). The OpenGL per-uniform bind fallback validates
+  // the exact cached name in every build, since bind is not the per-lookup hot
+  // path and pipeline reflection can fall back to an exact-name match. One
+  // exception in every build: creating or
   // reordering duplicates (renaming a descriptor to a name already in use, or reordering
   // descriptors that share a name) cannot be reordered by lazy refresh, so call
   // buildUniformLUT() to restore first-wins resolution in those cases.
@@ -94,9 +103,19 @@ class ManagedUniformBuffer {
   int length_ = 0;
   std::shared_ptr<igl::IBuffer> buffer_ = nullptr;
   // Parallel to uniformInfo.uniforms; precomputed in the constructor from the final
-  // (already SPIRV-Cross-prefixed) uniform names so lookups never re-derive CRCs. Mutable
-  // so const lookups can refresh the cache lazily (see rebuildUniformLUT()).
+  // (already SPIRV-Cross-prefixed) uniform names so the lookup table's keys are never
+  // re-derived per lookup. Staleness detection does recompute the resolved
+  // descriptor's own name CRC per lookup (see uniformNameCrcs_ below); where
+  // IGL_DEBUG_ABORT_ENABLED is enabled, the exact cached-name comparison can also
+  // trigger a rebuild, including on an equal-CRC rename. Mutable so const lookups
+  // can refresh the cache lazily (see rebuildUniformLUT()).
   mutable std::vector<igl::NameHandle> uniformHandles_;
+  // Parallel to uniformHandles_; the CRC32 of each descriptor's name at rebuild
+  // time. Lookups compare the resolved descriptor's current-name CRC against this
+  // integer to detect a same-size rename, reorder, or replacement in every build,
+  // with no string comparison deciding a lookup. Bind additionally validates the
+  // exact cached name in every build (see the bind() loops).
+  mutable std::vector<uint32_t> uniformNameCrcs_;
   // Keyed by uniform CRC (the same equality igl::NameHandle uses), so lookups never
   // invoke NameHandle key comparisons against possibly stale cached entries.
   mutable std::unique_ptr<std::unordered_map<uint32_t, size_t>> uniformLUT_ = nullptr;
