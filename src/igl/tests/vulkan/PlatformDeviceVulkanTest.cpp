@@ -7,13 +7,12 @@
 
 #include <gtest/gtest.h>
 
-#include "../util/TestDevice.h"
-
 #include <cstdint>
 #include <memory>
 #include <igl/CommandBuffer.h>
 #include <igl/CommandQueue.h>
 #include <igl/Device.h>
+#include <igl/tests/util/TestDevice.h>
 #include <igl/vulkan/Device.h>
 #include <igl/vulkan/PlatformDevice.h>
 #include <igl/vulkan/VulkanContext.h>

@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#include "VulkanBuffer.h"
+#include <igl/vulkan/VulkanBuffer.h>
 
 #include <cstring>
 #include <igl/IGLSafeC.h>

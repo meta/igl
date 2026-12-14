@@ -9,9 +9,8 @@
 
 #include <igl/vulkan/VulkanDescriptorSetLayout.h>
 
-#include "../util/TestDevice.h"
-
 #include <array>
+#include <igl/tests/util/TestDevice.h>
 #include <igl/vulkan/Device.h>
 #include <igl/vulkan/VulkanContext.h>
 

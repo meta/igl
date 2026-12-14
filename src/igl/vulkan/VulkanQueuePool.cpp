@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#include "VulkanQueuePool.h"
+#include <igl/vulkan/VulkanQueuePool.h>
 
 #include <map>
 #include <type_traits>

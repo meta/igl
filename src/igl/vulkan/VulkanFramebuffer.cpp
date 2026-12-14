@@ -5,9 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#include "VulkanFramebuffer.h"
+#include <igl/vulkan/VulkanFramebuffer.h>
 
-#include "VulkanContext.h"
+#include <igl/vulkan/VulkanContext.h>
 
 namespace igl::vulkan {
 VulkanFramebuffer::VulkanFramebuffer(const VulkanContext& ctx,

@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#include "Framebuffer.h"
+#include <igl/vulkan/Framebuffer.h>
 
 #include <algorithm>
 #include <igl/CommandBuffer.h>

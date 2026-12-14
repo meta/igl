@@ -9,8 +9,6 @@
 
 #include <igl/vulkan/VulkanImmediateCommands.h>
 
-#include "../util/TestDevice.h"
-
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -24,6 +22,7 @@
 #include <tuple>
 #include <type_traits>
 #include <vector>
+#include <igl/tests/util/TestDevice.h>
 #include <igl/vulkan/Device.h>
 #include <igl/vulkan/VulkanContext.h>
 

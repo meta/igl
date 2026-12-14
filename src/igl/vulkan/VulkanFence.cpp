@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#include "VulkanFence.h"
+#include <igl/vulkan/VulkanFence.h>
 
 #include <utility> // std::swap
 #include <igl/vulkan/Common.h>

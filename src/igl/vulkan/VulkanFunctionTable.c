@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#include "VulkanFunctionTable.h"
+#include <igl/vulkan/VulkanFunctionTable.h>
 
 #ifdef __cplusplus
 extern "C" {

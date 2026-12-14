@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#include "RenderPipelineReflection.h"
+#include <igl/vulkan/RenderPipelineReflection.h>
 
 namespace igl::vulkan {
 

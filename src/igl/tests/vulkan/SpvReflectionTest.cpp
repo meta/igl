@@ -9,11 +9,10 @@
 
 #include <igl/vulkan/util/SpvReflection.h>
 
-#include "../util/SpvModules.h"
-
 #include <algorithm>
 #include <igl/glslang/GlslCompiler.h>
 #include <igl/glslang/GlslangHelpers.h>
+#include <igl/tests/util/SpvModules.h>
 
 namespace igl::tests {
 

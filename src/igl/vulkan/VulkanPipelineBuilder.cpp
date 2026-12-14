@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#include "VulkanPipelineBuilder.h"
+#include <igl/vulkan/VulkanPipelineBuilder.h>
 
 namespace igl::vulkan {
 

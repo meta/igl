@@ -8,7 +8,7 @@
 // @fb-only
 // @fb-only
 
-#include "NativeHWBuffer.h"
+#include <igl/vulkan/android/NativeHWBuffer.h>
 
 #if defined(IGL_ANDROID_HWBUFFER_SUPPORTED)
 

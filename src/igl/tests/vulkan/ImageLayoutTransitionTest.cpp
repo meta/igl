@@ -7,14 +7,13 @@
 
 #include <gtest/gtest.h>
 
-#include "../util/TestDevice.h"
-
 #include <igl/CommandBuffer.h>
 #include <igl/Device.h>
 #include <igl/Framebuffer.h>
 #include <igl/RenderCommandEncoder.h>
 #include <igl/RenderPass.h>
 #include <igl/Texture.h>
+#include <igl/tests/util/TestDevice.h>
 
 #if IGL_PLATFORM_WINDOWS || IGL_PLATFORM_ANDROID || IGL_PLATFORM_MACOSX || IGL_PLATFORM_LINUX
 

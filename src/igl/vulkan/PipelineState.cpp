@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#include "PipelineState.h"
+#include <igl/vulkan/PipelineState.h>
 
 #include <igl/vulkan/SamplerState.h>
 #include <igl/vulkan/ShaderModule.h>

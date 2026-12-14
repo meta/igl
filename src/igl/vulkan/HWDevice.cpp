@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#include "HWDevice.h"
+#include <igl/vulkan/HWDevice.h>
 
 #include <igl/vulkan/Device.h>
 #include <igl/vulkan/VulkanContext.h>
