@@ -7,13 +7,12 @@
 
 #include <gtest/gtest.h>
 
-#include "../util/Common.h"
-#include "../util/TestDevice.h"
-
 #include <cstring>
 #include <igl/IGL.h>
 #include <igl/metal/CommandBuffer.h>
 #include <igl/metal/Device.h>
+#import <igl/tests/util/Common.h>
+#import <igl/tests/util/TestDevice.h>
 
 namespace igl::tests {
 

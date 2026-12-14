@@ -9,12 +9,11 @@
 
 #include <igl/metal/DeviceStatistics.h>
 
-#include "../data/ShaderData.h"
-#include "../util/Common.h"
-#include "../util/TestDevice.h"
-
 #include <igl/IGL.h>
 #include <igl/metal/Device.h>
+#import <igl/tests/data/ShaderData.h>
+#import <igl/tests/util/Common.h>
+#import <igl/tests/util/TestDevice.h>
 
 namespace igl::tests {
 

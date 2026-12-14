@@ -7,8 +7,6 @@
 
 #include <gtest/gtest.h>
 
-#include "util/Common.h"
-
 #include <array>
 #include <string>
 #include <igl/Buffer.h>
@@ -21,6 +19,7 @@
 #include <igl/Shader.h>
 #include <igl/ShaderCreator.h>
 #include <igl/Texture.h>
+#include <igl/tests/util/Common.h>
 
 namespace igl::tests {
 

@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#include "util/TextureFormatTestBase.h"
+#include <igl/tests/util/TextureFormatTestBase.h>
 
 #if defined(IGL_D3D12_TEST)
 #include <igl/d3d12/Common.h>

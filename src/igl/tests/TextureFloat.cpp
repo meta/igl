@@ -7,12 +7,6 @@
 
 #include <gtest/gtest.h>
 
-#include "data/ShaderData.h"
-#include "data/VertexIndexData.h"
-#include "util/Color.h"
-#include "util/Common.h"
-#include "util/TextureValidationHelpers.h"
-
 #include <IGLU/managedUniformBuffer/ManagedUniformBuffer.h>
 #include <array>
 #include <cstring>
@@ -21,6 +15,11 @@
 #include <glm/vector_relational.hpp>
 #include <string>
 #include <igl/NameHandle.h>
+#include <igl/tests/data/ShaderData.h>
+#include <igl/tests/data/VertexIndexData.h>
+#include <igl/tests/util/Color.h>
+#include <igl/tests/util/Common.h>
+#include <igl/tests/util/TextureValidationHelpers.h>
 
 namespace igl::tests {
 

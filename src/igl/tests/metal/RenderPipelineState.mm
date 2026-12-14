@@ -9,14 +9,13 @@
 
 #include <igl/metal/RenderPipelineState.h>
 
-#include "../data/ShaderData.h"
-#include "../util/Common.h"
-
 #include <igl/Common.h>
 #include <igl/Device.h>
 #include <igl/IGL.h>
 #include <igl/metal/Shader.h>
 #include <igl/metal/VertexInputState.h>
+#import <igl/tests/data/ShaderData.h>
+#import <igl/tests/util/Common.h>
 namespace igl::tests {
 
 class RenderPipelineStateMTLTest : public ::testing::Test {

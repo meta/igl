@@ -5,12 +5,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#include "Texture.h"
-
-#include "data/TextureData.h"
-#include "util/TextureValidationHelpers.h"
+#include <igl/tests/Texture.h>
 
 #include <igl/Common.h>
+#include <igl/tests/data/TextureData.h>
+#include <igl/tests/util/TextureValidationHelpers.h>
 
 namespace igl::tests {
 

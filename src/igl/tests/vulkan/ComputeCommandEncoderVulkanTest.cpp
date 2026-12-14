@@ -7,9 +7,6 @@
 
 #include <gtest/gtest.h>
 
-#include "../data/ShaderData.h"
-#include "../util/TestDevice.h"
-
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -26,6 +23,8 @@
 #include <igl/Shader.h>
 #include <igl/ShaderCreator.h>
 #include <igl/Texture.h>
+#include <igl/tests/data/ShaderData.h>
+#include <igl/tests/util/TestDevice.h>
 #include <igl/vulkan/Texture.h>
 #include <igl/vulkan/VulkanImage.h>
 #include <igl/vulkan/VulkanTexture.h>

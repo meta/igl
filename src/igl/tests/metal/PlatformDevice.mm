@@ -9,14 +9,13 @@
 
 #include <igl/metal/PlatformDevice.h>
 
-#include "../util/Common.h"
-
 #import <Metal/Metal.h>
 #include <array>
 #include <cstring>
 #include <igl/IGL.h>
 #include <igl/metal/Device.h>
 #include <igl/metal/Shader.h>
+#import <igl/tests/util/Common.h>
 
 namespace igl::tests {
 

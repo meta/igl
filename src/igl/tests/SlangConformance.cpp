@@ -10,12 +10,6 @@
 
 #include <gtest/gtest.h>
 
-#include "slang/generated/SlangAutodiffSlang.h"
-#include "slang/generated/SlangInstancedTargetsSlang.h"
-#include "slang/generated/SlangQuadSlang.h"
-#include "slang/generated/SlangReduceSlang.h"
-#include "util/Common.h"
-
 #include <IGLU/slang/SlangProgram.h>
 #include <array>
 #include <cmath>
@@ -30,6 +24,11 @@
 #include <igl/SamplerState.h>
 #include <igl/Texture.h>
 #include <igl/VertexInputState.h>
+#include <igl/tests/slang/generated/SlangAutodiffSlang.h>
+#include <igl/tests/slang/generated/SlangInstancedTargetsSlang.h>
+#include <igl/tests/slang/generated/SlangQuadSlang.h>
+#include <igl/tests/slang/generated/SlangReduceSlang.h>
+#include <igl/tests/util/Common.h>
 
 namespace igl::tests {
 

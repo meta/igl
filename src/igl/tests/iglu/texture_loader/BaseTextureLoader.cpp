@@ -7,11 +7,10 @@
 
 #include <gtest/gtest.h>
 
-#include "../../data/TextureData.h"
-#include "../../util/Common.h"
-
 #include <IGLU/texture_loader/ITextureLoader.h>
 #include <igl/Common.h>
+#include <igl/tests/data/TextureData.h>
+#include <igl/tests/util/Common.h>
 
 namespace igl::tests {
 

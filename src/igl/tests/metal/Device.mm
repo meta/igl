@@ -9,7 +9,7 @@
 
 #include <igl/metal/Device.h>
 
-#include "../util/TestDevice.h"
+#import <igl/tests/util/TestDevice.h>
 
 namespace igl::tests {
 

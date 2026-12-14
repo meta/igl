@@ -7,12 +7,11 @@
 
 #include <gtest/gtest.h>
 
-#include "../data/TextureData.h"
-#include "../util/Common.h"
-
 #include <IGLU/texture_accessor/ITextureAccessor.h>
 #include <IGLU/texture_accessor/TextureAccessorFactory.h>
 #include <igl/Common.h>
+#include <igl/tests/data/TextureData.h>
+#include <igl/tests/util/Common.h>
 
 #define OFFSCREEN_TEX_HEIGHT 2
 #define OFFSCREEN_TEX_WIDTH 2

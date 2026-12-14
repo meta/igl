@@ -5,12 +5,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#include "../../metal/VertexInputState.h"
-
-#include "../util/Common.h"
+#import <igl/metal/VertexInputState.h>
 
 #include <memory>
 #include <string>
+#import <igl/tests/util/Common.h>
 
 namespace igl::tests {
 

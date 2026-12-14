@@ -7,14 +7,13 @@
 
 #include <gtest/gtest.h>
 
-#include "UniformTests.h"
-
 #include <IGLU/uniform/Collection.h>
 #include <IGLU/uniform/Descriptor.h>
 #include <algorithm>
 #include <string>
 #include <vector>
 #include <igl/NameHandle.h>
+#include <igl/tests/iglu/UniformTests.h>
 
 namespace iglu::tests {
 

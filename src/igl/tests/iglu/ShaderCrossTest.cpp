@@ -7,9 +7,8 @@
 
 #include <IGLU/shaderCross/ShaderCross.h>
 
-#include "../util/Common.h"
-
 #include <IGLU/shaderCross/ShaderCrossUniformBuffer.h>
+#include <igl/tests/util/Common.h>
 
 namespace igl::tests {
 

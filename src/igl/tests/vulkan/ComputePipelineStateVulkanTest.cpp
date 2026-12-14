@@ -7,14 +7,13 @@
 
 #include <gtest/gtest.h>
 
-#include "../data/ShaderData.h"
-#include "../util/TestDevice.h"
-
 #include <cstring>
 #include <igl/CommandBuffer.h>
 #include <igl/ComputeCommandEncoder.h>
 #include <igl/ComputePipelineState.h>
 #include <igl/ShaderCreator.h>
+#include <igl/tests/data/ShaderData.h>
+#include <igl/tests/util/TestDevice.h>
 #include <igl/vulkan/ComputePipelineState.h>
 #include <igl/vulkan/Device.h>
 #include <igl/vulkan/VulkanContext.h>

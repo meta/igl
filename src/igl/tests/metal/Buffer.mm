@@ -9,9 +9,6 @@
 
 #include <igl/metal/Buffer.h>
 
-#include "../util/Common.h"
-#include "../util/TestDevice.h"
-
 #import <Metal/MTLBlitCommandEncoder.h>
 #import <Metal/MTLCommandBuffer.h>
 #import <Metal/MTLCommandQueue.h>
@@ -20,6 +17,8 @@
 #include <igl/IGL.h>
 #include <igl/metal/CommandQueue.h>
 #include <igl/metal/Device.h>
+#import <igl/tests/util/Common.h>
+#import <igl/tests/util/TestDevice.h>
 
 namespace igl::tests {
 

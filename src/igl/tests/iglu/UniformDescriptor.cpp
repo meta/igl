@@ -7,10 +7,9 @@
 
 #include <gtest/gtest.h>
 
-#include "UniformTests.h"
-
 #include <IGLU/uniform/Descriptor.h>
 #include <string>
+#include <igl/tests/iglu/UniformTests.h>
 
 namespace iglu::tests {
 
