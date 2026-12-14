@@ -34,6 +34,99 @@ template<typename T>
 T align(T offset, T alignment) {
   return (offset + (alignment - 1)) & ~(alignment - 1);
 }
+
+bool isConformantZlibHeader(uint8_t cmf, uint8_t flg) noexcept {
+  const uint32_t compressionMethod = cmf & 0x0Fu;
+  const uint32_t cinfo = cmf >> 4u;
+  const bool hasPresetDictionary = (flg & 0x20u) != 0u;
+  const bool checkBitsValid = (((static_cast<uint32_t>(cmf) << 8u) | flg) % 31u) == 0u;
+  return compressionMethod == 8u && cinfo <= 7u && !hasPresetDictionary && checkBitsValid;
+}
+
+bool validateVulkanFormatLayout(DataReader reader,
+                                const Header& header,
+                                const igl::TextureRangeDesc& range,
+                                uint32_t sgdByteLength,
+                                igl::Result* IGL_NULLABLE outResult) noexcept {
+  const uint32_t length = reader.size();
+  const auto format =
+      igl::vulkan::util::vkTextureFormatToTextureFormat(static_cast<int32_t>(header.vkFormat));
+  const auto properties = igl::TextureFormatProperties::fromTextureFormat(format);
+
+  const uint32_t mipLevelAlignment = std::lcm(static_cast<uint32_t>(properties.bytesPerBlock), 4u);
+
+  size_t rangeBytesAsSizeT = 0;
+  for (uint32_t mipLevel = 0; mipLevel < range.numMipLevels; ++mipLevel) {
+    rangeBytesAsSizeT += align(properties.getBytesPerRange(range.atMipLevel(mipLevel)),
+                               static_cast<size_t>(mipLevelAlignment));
+  }
+
+  if (rangeBytesAsSizeT > length) {
+    igl::Result::setResult(outResult, igl::Result::Code::InvalidOperation, "Length is too short.");
+    return false;
+  }
+  const uint32_t rangeBytes = static_cast<uint32_t>(rangeBytesAsSizeT);
+
+  // Mipmap metadata is:
+  //   UInt64 byteOffset
+  //   UInt64 byteLength
+  //   UInt64 uncompressedByteLength
+  const uint32_t mipmapMetadataLength = range.numMipLevels * 24u;
+
+  const uint32_t preSupercompressionMetadataLength =
+      kHeaderLength + mipmapMetadataLength + header.dfdByteLength + header.kvdByteLength;
+
+  const uint32_t metadataLength = sgdByteLength > 0
+                                      ? align(preSupercompressionMetadataLength, 8u) + sgdByteLength
+                                      : preSupercompressionMetadataLength;
+
+  uint32_t expectedDataOffset = align(metadataLength, mipLevelAlignment);
+
+  const uint32_t expectedLength = expectedDataOffset + rangeBytes;
+  if (length < expectedLength) {
+    igl::Result::setResult(
+        outResult, igl::Result::Code::InvalidOperation, "Length shorter than expected length.");
+    return false;
+  }
+
+  for (uint32_t i = 0; i < range.numMipLevels; ++i) {
+    // ktx2 stores actual mip data in 'reverse' order (smallest images to largest) but the
+    // metadata in 'normal' order (largest to smallest). We process the list in the same order the
+    // data is stored to simplify the bookkeeping validation.
+    const uint32_t mipLevel = range.numMipLevels - i - 1;
+
+    const uint32_t offset = kHeaderLength + static_cast<uint32_t>(mipLevel) * 24u;
+    const uint64_t byteOffset = reader.readAt<uint64_t>(offset);
+    const uint64_t byteLength = reader.readAt<uint64_t>(offset + 8u);
+    const uint64_t uncompressedByteLength = reader.readAt<uint64_t>(offset + 16u);
+
+    if (byteLength != uncompressedByteLength && header.supercompressionScheme == 0) {
+      igl::Result::setResult(
+          outResult,
+          igl::Result::Code::InvalidOperation,
+          "Unexpected difference between byteLength and uncompressedByteLength.");
+      return false;
+    }
+
+    if (byteOffset != static_cast<uint64_t>(expectedDataOffset)) {
+      igl::Result::setResult(
+          outResult, igl::Result::Code::InvalidOperation, "Unexpected byteOffset.");
+      return false;
+    }
+
+    if (static_cast<size_t>(uncompressedByteLength) !=
+        properties.getBytesPerRange(range.atMipLevel(mipLevel))) {
+      igl::Result::setResult(
+          outResult, igl::Result::Code::InvalidOperation, "Unexpected byteLength.");
+      return false;
+    }
+
+    expectedDataOffset =
+        align(expectedDataOffset + static_cast<uint32_t>(byteLength), mipLevelAlignment);
+  }
+
+  return true;
+}
 } // namespace
 
 uint32_t TextureLoaderFactory::minHeaderLength() const noexcept {
@@ -194,11 +287,7 @@ bool TextureLoaderFactory::validate(DataReader reader,
       }
       const uint8_t cmf = reader.readAt<uint8_t>(static_cast<uint32_t>(levelByteOffset));
       const uint8_t flg = reader.readAt<uint8_t>(static_cast<uint32_t>(levelByteOffset) + 1u);
-      const uint32_t compressionMethod = cmf & 0x0Fu;
-      const uint32_t cinfo = cmf >> 4u;
-      const bool hasPresetDictionary = (flg & 0x20u) != 0u;
-      const bool checkBitsValid = (((static_cast<uint32_t>(cmf) << 8u) | flg) % 31u) == 0u;
-      if (compressionMethod != 8u || cinfo > 7u || hasPresetDictionary || !checkBitsValid) {
+      if (!isConformantZlibHeader(cmf, flg)) {
         igl::Result::setResult(outResult,
                                igl::Result::Code::InvalidOperation,
                                "ZLIB supercompressed level has a non-conformant zlib header.");
@@ -207,87 +296,8 @@ bool TextureLoaderFactory::validate(DataReader reader,
     }
   }
 
-  if (header->vkFormat != 0u) {
-    const auto format =
-        igl::vulkan::util::vkTextureFormatToTextureFormat(static_cast<int32_t>(header->vkFormat));
-    const auto properties = igl::TextureFormatProperties::fromTextureFormat(format);
-
-    const uint32_t mipLevelAlignment =
-        std::lcm(static_cast<uint32_t>(properties.bytesPerBlock), 4u);
-
-    size_t rangeBytesAsSizeT = 0;
-    for (uint32_t mipLevel = 0; mipLevel < range.numMipLevels; ++mipLevel) {
-      rangeBytesAsSizeT += align(properties.getBytesPerRange(range.atMipLevel(mipLevel)),
-                                 static_cast<size_t>(mipLevelAlignment));
-    }
-
-    if (rangeBytesAsSizeT > length) {
-      igl::Result::setResult(
-          outResult, igl::Result::Code::InvalidOperation, "Length is too short.");
-      return false;
-    }
-    const uint32_t rangeBytes = static_cast<uint32_t>(rangeBytesAsSizeT);
-
-    // Mipmap metadata is:
-    //   UInt64 byteOffset
-    //   UInt64 byteLength
-    //   UInt64 uncompressedByteLength
-    const uint32_t mipmapMetadataLength = range.numMipLevels * 24u;
-
-    const uint32_t preSupercompressionMetadataLength =
-        kHeaderLength + mipmapMetadataLength + header->dfdByteLength + header->kvdByteLength;
-
-    const uint32_t metadataLength =
-        sgdByteLength > 0 ? align(preSupercompressionMetadataLength, 8u) + sgdByteLength
-                          : preSupercompressionMetadataLength;
-
-    uint32_t expectedDataOffset = align(metadataLength, mipLevelAlignment);
-
-    const uint32_t expectedLength = expectedDataOffset + rangeBytes;
-    if (length < expectedLength) {
-      igl::Result::setResult(
-          outResult, igl::Result::Code::InvalidOperation, "Length shorter than expected length.");
-      return false;
-    }
-
-    for (uint32_t i = 0; i < range.numMipLevels; ++i) {
-      // ktx2 stores actual mip data in 'reverse' order (smallest images to largest) but the
-      // metadata in 'normal' order (largest to smallest). We process the list in the same order the
-      // data is stored to simplify the bookkeeping validation.
-      const uint32_t mipLevel = range.numMipLevels - i - 1;
-
-      const uint32_t offset = kHeaderLength + static_cast<uint32_t>(mipLevel) * 24u;
-      const uint64_t byteOffset = reader.readAt<uint64_t>(offset);
-      const uint64_t byteLength = reader.readAt<uint64_t>(offset + 8u);
-      const uint64_t uncompressedByteLength = reader.readAt<uint64_t>(offset + 16u);
-
-      if (byteLength != uncompressedByteLength && header->supercompressionScheme == 0) {
-        igl::Result::setResult(
-            outResult,
-            igl::Result::Code::InvalidOperation,
-            "Unexpected difference between byteLength and uncompressedByteLength.");
-        return false;
-      }
-
-      if (byteOffset != static_cast<uint64_t>(expectedDataOffset)) {
-        igl::Result::setResult(
-            outResult, igl::Result::Code::InvalidOperation, "Unexpected byteOffset.");
-        return false;
-      }
-
-      if (static_cast<size_t>(uncompressedByteLength) !=
-          properties.getBytesPerRange(range.atMipLevel(mipLevel))) {
-        igl::Result::setResult(
-            outResult, igl::Result::Code::InvalidOperation, "Unexpected byteLength.");
-        return false;
-      }
-
-      expectedDataOffset =
-          align(expectedDataOffset + static_cast<uint32_t>(byteLength), mipLevelAlignment);
-    }
-  }
-
-  return true;
+  return header->vkFormat == 0u ||
+         validateVulkanFormatLayout(reader, *header, range, sgdByteLength, outResult);
 }
 
 namespace {
