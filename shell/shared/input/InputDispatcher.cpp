@@ -27,58 +27,51 @@ static_assert(std::is_trivially_copyable_v<KeyEvent>);
 static_assert(sizeof(CharEvent) == 4);
 static_assert(std::is_trivially_copyable_v<CharEvent>);
 
+namespace {
+
+template<typename ListenerT, typename EventT>
+void dispatchToListeners(const std::vector<std::shared_ptr<ListenerT>>& listeners,
+                         const EventT& event) {
+  for (const auto& listener : listeners) {
+    if (listener->process(event)) {
+      break;
+    }
+  }
+}
+
+} // namespace
+
 void InputDispatcher::processEvents() {
   const std::lock_guard guard(mutex_);
 
   while (!events_.empty()) {
     auto& event = events_.front();
 
-    if (event.type == EventType::MouseButton || event.type == EventType::MouseMotion ||
-        event.type == EventType::MouseWheel) {
-      for (auto& listener : mouseListeners_) {
-        if (event.type == EventType::MouseButton &&
-            listener->process(std::get<MouseButtonEvent>(event.data))) {
-          break;
-        }
-        if (event.type == EventType::MouseMotion &&
-            listener->process(std::get<MouseMotionEvent>(event.data))) {
-          break;
-        }
-        if (event.type == EventType::MouseWheel &&
-            listener->process(std::get<MouseWheelEvent>(event.data))) {
-          break;
-        }
-      }
-    } else if (event.type == EventType::Touch) {
-      for (auto& listener : touchListeners_) {
-        if (listener->process(std::get<TouchEvent>(event.data))) {
-          break;
-        }
-      }
-    } else if (event.type == EventType::Key) {
-      for (auto& listener : keyListeners_) {
-        if (listener->process(std::get<KeyEvent>(event.data))) {
-          break;
-        }
-      }
-    } else if (event.type == EventType::Char) {
-      for (auto& listener : keyListeners_) {
-        if (listener->process(std::get<CharEvent>(event.data))) {
-          break;
-        }
-      }
-    } else if (event.type == EventType::Ray) {
-      for (auto& listener : rayListeners_) {
-        if (listener->process(std::get<RayEvent>(event.data))) {
-          break;
-        }
-      }
-    } else if (event.type == EventType::Intent) {
-      for (auto& listener : intentListeners_) {
-        if (listener->process(std::get<IntentEvent>(event.data))) {
-          break;
-        }
-      }
+    switch (event.type) {
+    case EventType::MouseButton:
+      dispatchToListeners(mouseListeners_, std::get<MouseButtonEvent>(event.data));
+      break;
+    case EventType::MouseMotion:
+      dispatchToListeners(mouseListeners_, std::get<MouseMotionEvent>(event.data));
+      break;
+    case EventType::MouseWheel:
+      dispatchToListeners(mouseListeners_, std::get<MouseWheelEvent>(event.data));
+      break;
+    case EventType::Touch:
+      dispatchToListeners(touchListeners_, std::get<TouchEvent>(event.data));
+      break;
+    case EventType::Key:
+      dispatchToListeners(keyListeners_, std::get<KeyEvent>(event.data));
+      break;
+    case EventType::Char:
+      dispatchToListeners(keyListeners_, std::get<CharEvent>(event.data));
+      break;
+    case EventType::Ray:
+      dispatchToListeners(rayListeners_, std::get<RayEvent>(event.data));
+      break;
+    case EventType::Intent:
+      dispatchToListeners(intentListeners_, std::get<IntentEvent>(event.data));
+      break;
     }
 
     events_.pop();
