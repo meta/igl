@@ -226,22 +226,9 @@ MTLBlitOption getBlitOptions(TextureFormat format) noexcept {
 }
 } // namespace
 
-/// Uploads private texture data synchronously through a shared staging buffer.
-Result Texture::uploadViaStagingBuffer(TextureType type,
-                                       const TextureRangeDesc& range,
-                                       const void* IGL_NULLABLE data,
-                                       size_t bytesPerRow) const {
-  IGL_PROFILER_FUNCTION();
-  if (!data) {
-    return Result{Result::Code::ArgumentNull, "Need a valid input buffer"};
-  }
+/// Rejects compressed and packed 4:2:2 upload regions that do not align to texture blocks.
+Result Texture::validateBlockAlignment(const TextureRangeDesc& range) const {
   const TextureFormatProperties& properties = getProperties();
-  const bool autoGenerate =
-      mipmapGeneration_ == TextureDesc::TextureMipmapGeneration::AutoGenerateOnUpload;
-  if (autoGenerate && range.mipLevel != 0) {
-    return Result{Result::Code::InvalidOperation,
-                  "AutoGenerateOnUpload requires mipLevel to be uploaded to be 0"};
-  }
   const bool packed422 = getFormat() == TextureFormat::R4G2B2_UNorm_Apple ||
                          getFormat() == TextureFormat::R4G2B2_UNorm_Rev_Apple;
   if (properties.isCompressed() || packed422) {
@@ -263,6 +250,11 @@ Result Texture::uploadViaStagingBuffer(TextureType type,
       }
     }
   }
+  return Result{};
+}
+
+/// Returns the staging range, widened when the blit requires an aligned row width.
+TextureRangeDesc Texture::getStagingRange(const TextureRangeDesc& range) const {
   TextureRangeDesc rangeAlignUp = range;
   if (@available(macOS 12.5, iOS 15.0, tvOS 16.0, *)) {
     if (get().pixelFormat == MTLPixelFormatR8Unorm &&
@@ -270,6 +262,140 @@ Result Texture::uploadViaStagingBuffer(TextureType type,
       rangeAlignUp.width = alignUp(range.width, 16);
     }
   }
+  return rangeAlignUp;
+}
+
+/// Checks that the destination texture and device can accept a staging buffer blit upload.
+Result Texture::validateBlitDestination(id<MTLTexture> _Nullable destination,
+                                        bool generateMipmaps,
+                                        size_t stagingLength) const {
+  if (!destination || destination.framebufferOnly || destination.sampleCount != 1) {
+    return Result{Result::Code::InvalidOperation, "Texture does not support blit uploads"};
+  }
+  if (generateMipmaps && (capabilities_.getTextureFormatCapabilities(getFormat()) &
+                          ICapabilities::TextureFormatCapabilityBits::SampledFiltered) == 0) {
+    return Result{Result::Code::Unsupported, "Texture format does not support mipmap generation"};
+  }
+  const auto& device = static_cast<const Device&>(capabilities_);
+  if (@available(macOS 10.14, iOS 12.0, *)) {
+    if (stagingLength > device.get().maxBufferLength) {
+      return Result{Result::Code::ArgumentOutOfRange, "Texture upload exceeds maximum buffer size"};
+    }
+  }
+  return Result{};
+}
+
+/// Packs the source data into the staging buffer and encodes one blit per mip/layer/face slice.
+Result Texture::encodeStagingCopies(id<MTLBlitCommandEncoder> encoder,
+                                    id<MTLBuffer> stagingBuffer,
+                                    size_t stagingLength,
+                                    id<MTLTexture> destination,
+                                    TextureType type,
+                                    const TextureRangeDesc& range,
+                                    const TextureRangeDesc& rangeAlignUp,
+                                    const void* IGL_NONNULL data,
+                                    size_t bytesPerRow) const {
+  const TextureFormatProperties& properties = getProperties();
+  auto* const stagingBase = static_cast<uint8_t*>(stagingBuffer.contents);
+  const MTLBlitOption blitOptions = getBlitOptions(getFormat());
+  size_t stagingOffset = 0;
+  const auto* const src = static_cast<const uint8_t*>(data);
+  size_t srcOffset = 0;
+  for (uint32_t mipLevel = range.mipLevel; mipLevel < range.mipLevel + range.numMipLevels;
+       ++mipLevel) {
+    const TextureRangeDesc mipRange = range.atMipLevel(mipLevel);
+    const TextureRangeDesc mipRangeAlignUp = rangeAlignUp.atMipLevel(mipLevel);
+    for (uint32_t layer = range.layer; layer < range.layer + range.numLayers; ++layer) {
+      for (uint32_t face = range.face; face < range.face + range.numFaces; ++face) {
+        const TextureRangeDesc sliceRange = mipRange.atLayer(layer).atFace(face);
+        const TextureRangeDesc sliceRangeAlignUp = mipRangeAlignUp.atLayer(layer).atFace(face);
+        const uint32_t stagingBytesPerRow = properties.getBytesPerRow(sliceRange);
+        const uint32_t stagingBytesPerRowAlignUp = properties.getBytesPerRow(sliceRangeAlignUp);
+        const size_t tileSize = properties.getBytesPerLayer(sliceRange);
+        const size_t srcBytesPerRow = bytesPerRow == 0 ? stagingBytesPerRow : bytesPerRow;
+        if (stagingBytesPerRow == 0 || srcBytesPerRow < stagingBytesPerRow ||
+            stagingOffset > stagingLength || tileSize > stagingLength - stagingOffset) {
+          return Result{Result::Code::ArgumentOutOfRange, "Invalid texture staging layout"};
+        }
+        const TextureRangeDesc imageRange =
+            TextureRangeDesc::new2D(0, 0, sliceRange.width, sliceRange.height);
+        const size_t stagingBytesPerImage = properties.getBytesPerLayer(imageRange);
+        const size_t rowsPerImage = stagingBytesPerImage / stagingBytesPerRow;
+        const size_t numImages = tileSize / stagingBytesPerImage;
+        const size_t srcBytesPerImage = rowsPerImage * srcBytesPerRow;
+        for (size_t image = 0; image < numImages; ++image) {
+          const size_t stagingImageOffset = stagingOffset + image * stagingBytesPerImage;
+          const size_t srcImageOffset = srcOffset + image * srcBytesPerImage;
+          for (size_t row = 0; row < rowsPerImage; ++row) {
+            const size_t rowOffset = stagingImageOffset + row * stagingBytesPerRowAlignUp;
+            if (try_checked_memcpy(stagingBase + rowOffset,
+                                   stagingLength - rowOffset,
+                                   src + srcImageOffset + row * srcBytesPerRow,
+                                   stagingBytesPerRow) != 0) {
+              return Result{Result::Code::ArgumentOutOfRange,
+                            "Texture staging copy exceeds buffer"};
+            }
+          }
+        }
+        srcOffset += numImages * srcBytesPerImage;
+
+        const size_t sourceBytesPerImage = type == TextureType::ThreeD ? stagingBytesPerImage : 0;
+        [encoder copyFromBuffer:stagingBuffer
+                   sourceOffset:stagingOffset
+              sourceBytesPerRow:stagingBytesPerRowAlignUp
+            sourceBytesPerImage:sourceBytesPerImage
+                     sourceSize:MTLSizeMake(sliceRange.width, sliceRange.height, sliceRange.depth)
+                      toTexture:destination
+               destinationSlice:getMetalSlice(type, face, layer)
+               destinationLevel:mipLevel
+              destinationOrigin:MTLOriginMake(sliceRange.x, sliceRange.y, sliceRange.z)
+                        options:blitOptions];
+        stagingOffset += tileSize;
+      }
+    }
+  }
+  return Result{};
+}
+
+/// Returns the device's most recent command queue, creating one if none exists.
+Result Texture::getUploadCommandQueue(std::shared_ptr<ICommandQueue>& outCmdQueue) const {
+  const auto* device = static_cast<const Device*>(&capabilities_);
+  std::shared_ptr<ICommandQueue> cmdQueue =
+      const_cast<Device*>(device)->getMostRecentCommandQueue();
+  if (!cmdQueue) {
+    Result result;
+    cmdQueue = const_cast<Device*>(device)->createCommandQueue({}, &result);
+    if (!result.isOk()) {
+      return result;
+    }
+  }
+  if (!cmdQueue) {
+    return Result{Result::Code::RuntimeError, "Failed to create texture upload command queue"};
+  }
+  outCmdQueue = std::move(cmdQueue);
+  return Result{};
+}
+
+/// Uploads private texture data synchronously through a shared staging buffer.
+Result Texture::uploadViaStagingBuffer(TextureType type,
+                                       const TextureRangeDesc& range,
+                                       const void* IGL_NULLABLE data,
+                                       size_t bytesPerRow) const {
+  IGL_PROFILER_FUNCTION();
+  if (!data) {
+    return Result{Result::Code::ArgumentNull, "Need a valid input buffer"};
+  }
+  const TextureFormatProperties& properties = getProperties();
+  const bool autoGenerate =
+      mipmapGeneration_ == TextureDesc::TextureMipmapGeneration::AutoGenerateOnUpload;
+  if (autoGenerate && range.mipLevel != 0) {
+    return Result{Result::Code::InvalidOperation,
+                  "AutoGenerateOnUpload requires mipLevel to be uploaded to be 0"};
+  }
+  if (Result result = validateBlockAlignment(range); !result.isOk()) {
+    return result;
+  }
+  const TextureRangeDesc rangeAlignUp = getStagingRange(range);
   const size_t stagingLength = properties.getBytesPerRange(rangeAlignUp);
   if (getFormat() == TextureFormat::Invalid || stagingLength == 0) {
     return Result{Result::Code::Unsupported, "Texture format does not support buffer uploads"};
@@ -277,40 +403,22 @@ Result Texture::uploadViaStagingBuffer(TextureType type,
 
   @autoreleasepool {
     const id<MTLTexture> destination = get();
-    if (!destination || destination.framebufferOnly || destination.sampleCount != 1) {
-      return Result{Result::Code::InvalidOperation, "Texture does not support blit uploads"};
-    }
     const bool generateMipmaps = autoGenerate && destination.mipmapLevelCount > 1;
-    if (generateMipmaps && (capabilities_.getTextureFormatCapabilities(getFormat()) &
-                            ICapabilities::TextureFormatCapabilityBits::SampledFiltered) == 0) {
-      return Result{Result::Code::Unsupported, "Texture format does not support mipmap generation"};
+    if (Result result = validateBlitDestination(destination, generateMipmaps, stagingLength);
+        !result.isOk()) {
+      return result;
     }
     const auto* device = static_cast<const Device*>(&capabilities_);
-    if (@available(macOS 10.14, iOS 12.0, *)) {
-      if (stagingLength > device->get().maxBufferLength) {
-        return Result{Result::Code::ArgumentOutOfRange,
-                      "Texture upload exceeds maximum buffer size"};
-      }
-    }
     id<MTLBuffer> stagingBuffer = [device->get() newBufferWithLength:stagingLength
                                                              options:MTLResourceStorageModeShared];
     stagingBuffer.label = @"Texture upload staging buffer";
     if (!stagingBuffer || !stagingBuffer.contents) {
       return Result{Result::Code::RuntimeError, "Failed to allocate texture staging buffer"};
     }
-    auto* const stagingBase = static_cast<uint8_t*>(stagingBuffer.contents);
 
-    std::shared_ptr<ICommandQueue> cmdQueue =
-        const_cast<Device*>(device)->getMostRecentCommandQueue();
-    if (!cmdQueue) {
-      Result result;
-      cmdQueue = const_cast<Device*>(device)->createCommandQueue({}, &result);
-      if (!result.isOk()) {
-        return result;
-      }
-    }
-    if (!cmdQueue) {
-      return Result{Result::Code::RuntimeError, "Failed to create texture upload command queue"};
+    std::shared_ptr<ICommandQueue> cmdQueue;
+    if (Result result = getUploadCommandQueue(cmdQueue); !result.isOk()) {
+      return result;
     }
     const id<MTLCommandBuffer> mtlCmdBuffer =
         [static_cast<CommandQueue&>(*cmdQueue).get() commandBuffer];
@@ -322,64 +430,18 @@ Result Texture::uploadViaStagingBuffer(TextureType type,
       return Result{Result::Code::RuntimeError, "Failed to create texture upload blit encoder"};
     }
 
-    const MTLBlitOption blitOptions = getBlitOptions(getFormat());
-    size_t stagingOffset = 0;
-    const auto* const src = static_cast<const uint8_t*>(data);
-    size_t srcOffset = 0;
-    for (uint32_t mipLevel = range.mipLevel; mipLevel < range.mipLevel + range.numMipLevels;
-         ++mipLevel) {
-      const TextureRangeDesc mipRange = range.atMipLevel(mipLevel);
-      const TextureRangeDesc mipRangeAlignUp = rangeAlignUp.atMipLevel(mipLevel);
-      for (uint32_t layer = range.layer; layer < range.layer + range.numLayers; ++layer) {
-        for (uint32_t face = range.face; face < range.face + range.numFaces; ++face) {
-          const TextureRangeDesc sliceRange = mipRange.atLayer(layer).atFace(face);
-          const TextureRangeDesc sliceRangeAlignUp = mipRangeAlignUp.atLayer(layer).atFace(face);
-          const uint32_t stagingBytesPerRow = properties.getBytesPerRow(sliceRange);
-          const uint32_t stagingBytesPerRowAlignUp = properties.getBytesPerRow(sliceRangeAlignUp);
-          const size_t tileSize = properties.getBytesPerLayer(sliceRange);
-          const size_t srcBytesPerRow = bytesPerRow == 0 ? stagingBytesPerRow : bytesPerRow;
-          if (stagingBytesPerRow == 0 || srcBytesPerRow < stagingBytesPerRow ||
-              stagingOffset > stagingLength || tileSize > stagingLength - stagingOffset) {
-            [encoder endEncoding];
-            return Result{Result::Code::ArgumentOutOfRange, "Invalid texture staging layout"};
-          }
-          const TextureRangeDesc imageRange =
-              TextureRangeDesc::new2D(0, 0, sliceRange.width, sliceRange.height);
-          const size_t stagingBytesPerImage = properties.getBytesPerLayer(imageRange);
-          const size_t rowsPerImage = stagingBytesPerImage / stagingBytesPerRow;
-          const size_t numImages = tileSize / stagingBytesPerImage;
-          const size_t srcBytesPerImage = rowsPerImage * srcBytesPerRow;
-          for (size_t image = 0; image < numImages; ++image) {
-            const size_t stagingImageOffset = stagingOffset + image * stagingBytesPerImage;
-            const size_t srcImageOffset = srcOffset + image * srcBytesPerImage;
-            for (size_t row = 0; row < rowsPerImage; ++row) {
-              const size_t rowOffset = stagingImageOffset + row * stagingBytesPerRowAlignUp;
-              if (try_checked_memcpy(stagingBase + rowOffset,
-                                     stagingLength - rowOffset,
-                                     src + srcImageOffset + row * srcBytesPerRow,
-                                     stagingBytesPerRow) != 0) {
-                [encoder endEncoding];
-                return Result{Result::Code::ArgumentOutOfRange,
-                              "Texture staging copy exceeds buffer"};
-              }
-            }
-          }
-          srcOffset += numImages * srcBytesPerImage;
-
-          const size_t sourceBytesPerImage = type == TextureType::ThreeD ? stagingBytesPerImage : 0;
-          [encoder copyFromBuffer:stagingBuffer
-                     sourceOffset:stagingOffset
-                sourceBytesPerRow:stagingBytesPerRowAlignUp
-              sourceBytesPerImage:sourceBytesPerImage
-                       sourceSize:MTLSizeMake(sliceRange.width, sliceRange.height, sliceRange.depth)
-                        toTexture:destination
-                 destinationSlice:getMetalSlice(type, face, layer)
-                 destinationLevel:mipLevel
-                destinationOrigin:MTLOriginMake(sliceRange.x, sliceRange.y, sliceRange.z)
-                          options:blitOptions];
-          stagingOffset += tileSize;
-        }
-      }
+    if (Result result = encodeStagingCopies(encoder,
+                                            stagingBuffer,
+                                            stagingLength,
+                                            destination,
+                                            type,
+                                            range,
+                                            rangeAlignUp,
+                                            data,
+                                            bytesPerRow);
+        !result.isOk()) {
+      [encoder endEncoding];
+      return result;
     }
     if (generateMipmaps) {
       [encoder generateMipmapsForTexture:destination];

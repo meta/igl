@@ -7,6 +7,8 @@
 
 #pragma once
 
+@protocol MTLBlitCommandEncoder;
+@protocol MTLBuffer;
 @protocol MTLCommandBuffer;
 @protocol MTLTexture;
 #import <Metal/MTLPixelFormat.h>
@@ -99,6 +101,21 @@ class Texture final : public ITexture {
                                               const TextureRangeDesc& range,
                                               const void* IGL_NULLABLE data,
                                               size_t bytesPerRow) const;
+  [[nodiscard]] Result validateBlockAlignment(const TextureRangeDesc& range) const;
+  [[nodiscard]] TextureRangeDesc getStagingRange(const TextureRangeDesc& range) const;
+  [[nodiscard]] Result validateBlitDestination(id<MTLTexture> _Nullable destination,
+                                               bool generateMipmaps,
+                                               size_t stagingLength) const;
+  [[nodiscard]] Result encodeStagingCopies(id<MTLBlitCommandEncoder> encoder,
+                                           id<MTLBuffer> stagingBuffer,
+                                           size_t stagingLength,
+                                           id<MTLTexture> destination,
+                                           TextureType type,
+                                           const TextureRangeDesc& range,
+                                           const TextureRangeDesc& rangeAlignUp,
+                                           const void* IGL_NONNULL data,
+                                           size_t bytesPerRow) const;
+  [[nodiscard]] Result getUploadCommandQueue(std::shared_ptr<ICommandQueue>& outCmdQueue) const;
 
   void generateMipmap(id<MTLCommandBuffer> cmdBuffer) const;
 
