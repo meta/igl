@@ -149,18 +149,30 @@ void RenderCommandEncoder::initialize(const std::shared_ptr<CommandBuffer>& comm
     }
   }
 
+  attachTimestampSampleBuffer(metalRenderPassDesc, renderPass.timestampQuery);
+
+  encoder_ = [commandBuffer->get() renderCommandEncoderWithDescriptor:metalRenderPassDesc];
+
+  // CommandBuffer has validated the subpasses
+  if (!renderPass.subpasses.empty()) {
+    numSubpasses_ = static_cast<uint32_t>(renderPass.subpasses.size());
+  }
+}
+
+void RenderCommandEncoder::attachTimestampSampleBuffer(
+    MTLRenderPassDescriptor* metalRenderPassDesc,
+    const RenderPassDesc::TimestampQueryDesc& timestampQuery) {
   // Attach counter sample buffer for GPU timestamp queries.
   // Configure sampleBufferAttachments with sample indices for descriptor-based
   // sampling (Tracy/Dawn pattern). Metal auto-samples at vertex start and fragment
   // end.
   // This is the ONLY approach that works on Apple GPUs (A-series, M-series).
   if (@available(macOS 11.0, iOS 14.0, *)) {
-    if (renderPass.timestampQuery.queries) {
-      auto metalTsQueries =
-          std::static_pointer_cast<TimestampQueries>(renderPass.timestampQuery.queries);
+    if (timestampQuery.queries) {
+      auto metalTsQueries = std::static_pointer_cast<TimestampQueries>(timestampQuery.queries);
       if (metalTsQueries && metalTsQueries->sampleBuffer_ != nil) {
         const uint32_t startSampleIdx =
-            renderPass.timestampQuery.slotIndex * TimestampQueries::kSamplesPerTimingSlot;
+            timestampQuery.slotIndex * TimestampQueries::kSamplesPerTimingSlot;
         const uint32_t endSampleIdx = startSampleIdx + 1;
         const uint32_t bufferSize =
             metalTsQueries->maxTimestamps_ * TimestampQueries::kSamplesPerTimingSlot;
@@ -186,13 +198,6 @@ void RenderCommandEncoder::initialize(const std::shared_ptr<CommandBuffer>& comm
         }
       }
     }
-  }
-
-  encoder_ = [commandBuffer->get() renderCommandEncoderWithDescriptor:metalRenderPassDesc];
-
-  // CommandBuffer has validated the subpasses
-  if (!renderPass.subpasses.empty()) {
-    numSubpasses_ = static_cast<uint32_t>(renderPass.subpasses.size());
   }
 }
 

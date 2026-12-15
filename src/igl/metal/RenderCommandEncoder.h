@@ -103,6 +103,8 @@ class RenderCommandEncoder final : public IRenderCommandEncoder {
                   const RenderPassDesc& renderPass,
                   const std::shared_ptr<IFramebuffer>& framebuffer,
                   Result* outResult);
+  static void attachTimestampSampleBuffer(MTLRenderPassDescriptor* metalRenderPassDesc,
+                                          const RenderPassDesc::TimestampQueryDesc& timestampQuery);
 
   void bindPolygonFillMode(const PolygonFillMode& polygonFillMode);
 
