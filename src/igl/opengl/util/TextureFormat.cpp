@@ -117,6 +117,66 @@ namespace igl::opengl::util {
 #define GL_UNSIGNED_SHORT_8_8_REV_APPLE 0x85BB
 // NOLINTEND(readability-identifier-naming)
 
+namespace {
+
+constexpr uint64_t formatTypeKey(uint32_t glFormat, uint32_t glType) noexcept {
+  return (static_cast<uint64_t>(glFormat) << 32) | glType;
+}
+
+// Unsized internal formats map to a TextureFormat only when glFormat equals the internal format
+// and glType is an exact match.
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+TextureFormat unsizedGlFormatToTextureFormat(int32_t glInternalFormat,
+                                             uint32_t glFormat,
+                                             uint32_t glType) {
+  if (glFormat != static_cast<uint32_t>(glInternalFormat)) {
+    return TextureFormat::Invalid;
+  }
+  switch (formatTypeKey(glFormat, glType)) {
+  case formatTypeKey(GL_RED, GL_UNSIGNED_BYTE):
+    return TextureFormat::R_UNorm8;
+  case formatTypeKey(GL_RG, GL_UNSIGNED_BYTE):
+    return TextureFormat::RG_UNorm8;
+  case formatTypeKey(GL_RGB, GL_UNSIGNED_BYTE):
+    return TextureFormat::RGBX_UNorm8;
+  case formatTypeKey(GL_BGR, GL_UNSIGNED_SHORT_5_6_5):
+    return TextureFormat::B5G6R5_UNorm;
+  case formatTypeKey(GL_RGBA, GL_UNSIGNED_BYTE):
+    return TextureFormat::RGBA_UNorm8;
+  case formatTypeKey(GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1):
+    return TextureFormat::R5G5B5A1_UNorm;
+  case formatTypeKey(GL_RGBA, GL_HALF_FLOAT_OES):
+    return TextureFormat::RGBA_F16;
+  case formatTypeKey(GL_RGBA, GL_UNSIGNED_INT_8_8_8_8_REV):
+    return TextureFormat::BGRA_UNorm8_Rev;
+  case formatTypeKey(GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV):
+    return TextureFormat::RGB10_A2_UNorm_Rev;
+  case formatTypeKey(GL_BGRA, GL_UNSIGNED_BYTE):
+    return TextureFormat::BGRA_UNorm8;
+  case formatTypeKey(GL_BGRA, GL_UNSIGNED_SHORT_5_5_5_1):
+    return TextureFormat::B5G5R5A1_UNorm;
+  case formatTypeKey(GL_ALPHA, GL_UNSIGNED_BYTE):
+    // When GL_ALPHA is not supported (eg. desktop gl3) and A_UNorm8 is returned from this
+    // method, an igl texture will get created with GL_Red and swizzled to the alpha instead of
+    // GL_ALPHA
+    return TextureFormat::A_UNorm8;
+  case formatTypeKey(GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT):
+    return TextureFormat::Z_UNorm16;
+  case formatTypeKey(GL_DEPTH_COMPONENT, GL_UNSIGNED_INT):
+    return TextureFormat::Z_UNorm32;
+  case formatTypeKey(GL_DEPTH_STENCIL, GL_FLOAT_32_UNSIGNED_INT_24_8_REV):
+    return TextureFormat::S8_UInt_Z32_UNorm;
+  case formatTypeKey(GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8):
+    return TextureFormat::S8_UInt_Z24_UNorm;
+  case formatTypeKey(GL_STENCIL_INDEX, GL_UNSIGNED_BYTE):
+    return TextureFormat::S_UInt8;
+  default:
+    return TextureFormat::Invalid;
+  }
+}
+
+} // namespace
+
 // NOLINTBEGIN(bugprone-easily-swappable-parameters)
 TextureFormat glTextureFormatToTextureFormat(int32_t glInternalFormat,
                                              uint32_t glFormat,
@@ -258,54 +318,6 @@ TextureFormat glTextureFormatToTextureFormat(int32_t glInternalFormat,
   case GL_COMPRESSED_SRGB8_PUNCHTHROUGH_ALPHA1_ETC2:
     return TextureFormat::SRGB8_Punchthrough_A1_ETC2;
 
-  case GL_RED:
-    if (glFormat == GL_RED) {
-      if (glType == GL_UNSIGNED_BYTE) {
-        return TextureFormat::R_UNorm8;
-      }
-    }
-    return TextureFormat::Invalid;
-
-  case GL_RG:
-    if (glFormat == GL_RG) {
-      if (glType == GL_UNSIGNED_BYTE) {
-        return TextureFormat::RG_UNorm8;
-      }
-    }
-    return TextureFormat::Invalid;
-
-  case GL_RGB:
-    if (glFormat == GL_RGB) {
-      if (glType == GL_UNSIGNED_BYTE) {
-        return TextureFormat::RGBX_UNorm8;
-      }
-    }
-    return TextureFormat::Invalid;
-
-  case GL_BGR:
-    if (glFormat == GL_BGR) {
-      if (glType == GL_UNSIGNED_SHORT_5_6_5) {
-        return TextureFormat::B5G6R5_UNorm;
-      }
-    }
-    return TextureFormat::Invalid;
-
-  case GL_RGBA:
-    if (glFormat == GL_RGBA) {
-      if (glType == GL_UNSIGNED_BYTE) {
-        return TextureFormat::RGBA_UNorm8;
-      } else if (glType == GL_UNSIGNED_SHORT_5_5_5_1) {
-        return TextureFormat::R5G5B5A1_UNorm;
-      } else if (glType == GL_HALF_FLOAT_OES) {
-        return TextureFormat::RGBA_F16;
-      } else if (glType == GL_UNSIGNED_INT_8_8_8_8_REV) {
-        return TextureFormat::BGRA_UNorm8_Rev;
-      } else if (glType == GL_UNSIGNED_INT_2_10_10_10_REV) {
-        return TextureFormat::RGB10_A2_UNorm_Rev;
-      }
-    }
-    return TextureFormat::Invalid;
-
   case GL_RGBA8:
     return TextureFormat::RGBA_UNorm8;
 
@@ -344,32 +356,11 @@ TextureFormat glTextureFormatToTextureFormat(int32_t glInternalFormat,
   case GL_BGRA8_EXT:
     return TextureFormat::BGRA_UNorm8;
 
-  case GL_BGRA:
-    if (glFormat == GL_BGRA) {
-      if (glType == GL_UNSIGNED_BYTE) {
-        return TextureFormat::BGRA_UNorm8;
-      } else if (glType == GL_UNSIGNED_SHORT_5_5_5_1) {
-        return TextureFormat::B5G5R5A1_UNorm;
-      }
-    }
-    return TextureFormat::Invalid;
-
   case GL_RGBA4:
     return TextureFormat::ABGR_UNorm4;
 
   case GL_ALPHA8:
     return TextureFormat::A_UNorm8;
-
-  case GL_ALPHA:
-    if (glFormat == GL_ALPHA) {
-      if (glType == GL_UNSIGNED_BYTE) {
-        // When GL_ALPHA is not supported (eg. desktop gl3) and A_UNorm8 is returned from this
-        // method, an igl texture will get created with GL_Red and swizzled to the alpha instead of
-        // GL_ALPHA
-        return TextureFormat::A_UNorm8;
-      }
-    }
-    return TextureFormat::Invalid;
 
   case GL_R16:
     return TextureFormat::R_UNorm16;
@@ -424,16 +415,6 @@ TextureFormat glTextureFormatToTextureFormat(int32_t glInternalFormat,
   case GL_RGBA32UI:
     return TextureFormat::RGBA_UInt32;
 
-  case GL_DEPTH_COMPONENT:
-    if (glFormat == GL_DEPTH_COMPONENT) {
-      if (glType == GL_UNSIGNED_SHORT) {
-        return TextureFormat::Z_UNorm16;
-      } else if (glType == GL_UNSIGNED_INT) {
-        return TextureFormat::Z_UNorm32;
-      }
-    }
-    return TextureFormat::Invalid;
-
   case GL_DEPTH_COMPONENT16:
     return TextureFormat::Z_UNorm16;
 
@@ -442,16 +423,6 @@ TextureFormat glTextureFormatToTextureFormat(int32_t glInternalFormat,
 
   case GL_DEPTH_COMPONENT32:
     return TextureFormat::Z_UNorm32;
-
-  case GL_DEPTH_STENCIL:
-    if (glFormat == GL_DEPTH_STENCIL) {
-      if (glType == GL_FLOAT_32_UNSIGNED_INT_24_8_REV) {
-        return TextureFormat::S8_UInt_Z32_UNorm;
-      } else if (glType == GL_UNSIGNED_INT_24_8) {
-        return TextureFormat::S8_UInt_Z24_UNorm;
-      }
-    }
-    return TextureFormat::Invalid;
 
   case GL_DEPTH32F_STENCIL8:
     // TODO: Fix this once we properly support 32F depth formats
@@ -463,13 +434,17 @@ TextureFormat glTextureFormatToTextureFormat(int32_t glInternalFormat,
   case GL_STENCIL_INDEX8:
     return TextureFormat::S_UInt8;
 
+  case GL_RED:
+  case GL_RG:
+  case GL_RGB:
+  case GL_BGR:
+  case GL_RGBA:
+  case GL_BGRA:
+  case GL_ALPHA:
+  case GL_DEPTH_COMPONENT:
+  case GL_DEPTH_STENCIL:
   case GL_STENCIL_INDEX:
-    if (glFormat == GL_STENCIL_INDEX) {
-      if (glType == GL_UNSIGNED_BYTE) {
-        return TextureFormat::S_UInt8;
-      }
-    }
-    return TextureFormat::Invalid;
+    return unsizedGlFormatToTextureFormat(glInternalFormat, glFormat, glType);
 
   default:
     return TextureFormat::Invalid;
