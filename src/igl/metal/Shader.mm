@@ -7,6 +7,8 @@
 
 #include <igl/metal/Shader.h>
 
+#import <Metal/MTLDynamicLibrary.h>
+
 namespace igl::metal {
 
 metal::ShaderModule::ShaderModule(ShaderModuleInfo info, id<MTLFunction> value) :

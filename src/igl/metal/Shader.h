@@ -7,11 +7,15 @@
 
 #pragma once
 
-#include <Metal/Metal.h>
 #include <memory>
+#include <objc/objc.h>
+#include <os/availability.h>
 #include <string>
 #include <vector>
 #include <igl/Shader.h>
+
+@protocol MTLDynamicLibrary;
+@protocol MTLFunction;
 
 namespace igl::metal {
 
