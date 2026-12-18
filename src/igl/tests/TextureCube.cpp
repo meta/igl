@@ -144,7 +144,7 @@ class TextureCubeTest : public ::testing::Test {
                                data::shader::kShaderFunc,
                                stages);
     } else {
-      ASSERT_TRUE(false);
+      FAIL();
     }
 
     shaderStages_ = std::move(stages);

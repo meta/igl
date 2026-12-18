@@ -119,8 +119,7 @@ void createSimpleShaderStages(const std::shared_ptr<IDevice>& dev,
         shader = data::shader::kMtlSimpleShaderFloat4;
         break;
       default:
-        ASSERT_TRUE(false);
-        break;
+        FAIL();
       }
     }
     createShaderStages(
@@ -154,8 +153,7 @@ void createSimpleShaderStages(const std::shared_ptr<IDevice>& dev,
         fragShader = data::shader::kVulkanSimpleFragShaderFloat4;
         break;
       default:
-        ASSERT_TRUE(false);
-        break;
+        FAIL();
       }
     }
     createShaderStages(dev,
@@ -192,7 +190,7 @@ float4 main(PSIn i) : SV_TARGET { return inputImage.Sample(samp0, i.uv); }
 )";
     createShaderStages(dev, vsHlsl, std::string("main"), psHlsl, std::string("main"), stages);
   } else {
-    ASSERT_TRUE(0);
+    FAIL();
   }
 }
 
