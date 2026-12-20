@@ -399,12 +399,9 @@ void ClothSimulationSession::update(SurfaceTextures surfaceTextures) noexcept {
   createOrUpdateDefaultFramebuffer(surfaceTextures);
 
   if (computeEncoder0) {
-    // Vulkan inline GLSL bakes local_size = 1; SparkSL Metal kernels have no
-    // baked local size; the WebGPU WGSL bakes 16x16. Pick the matching dispatch shape per-backend.
-    const bool isVulkan = device.getBackendType() == BackendType::Vulkan;
-    const Dimensions threadgroupSize = isVulkan ? Dimensions(1, 1, 1) : Dimensions(16, 16, 1);
-    const Dimensions threadgroupCount = isVulkan ? Dimensions(kN, kN, 1)
-                                                 : Dimensions(kN / 16, kN / 16, 1);
+    // Must match the 16x16 local size baked into the Vulkan GLSL and WebGPU WGSL kernels.
+    const Dimensions threadgroupSize(16, 16, 1);
+    const Dimensions threadgroupCount(kN / 16, kN / 16, 1);
 
     computeEncoder0->bindBuffer(0, clothVertexBuffer_.get());
     computeEncoder0->bindBuffer(1, uniformBuffer_.get());

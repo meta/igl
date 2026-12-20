@@ -172,7 +172,7 @@ void main() {
 // Compute shader: integrate velocity (gravity + spring forces from neighbours)
 // ---------------------------------------------------------------------------
 inline constexpr const char* kVulkanUpdateVelocityCS = R"(#version 460
-layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
 
 struct Vertex {
   vec3 position;
@@ -232,7 +232,7 @@ void main() {
 // Compute shader: integrate position, apply damping and ball collision
 // ---------------------------------------------------------------------------
 inline constexpr const char* kVulkanUpdatePositionCS = R"(#version 460
-layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
 
 struct Vertex {
   vec3 position;
@@ -279,7 +279,7 @@ void main() {
 // Compute shader: recompute per-vertex normals by averaging incident triangles
 // ---------------------------------------------------------------------------
 inline constexpr const char* kVulkanUpdateNormalCS = R"(#version 460
-layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
 
 struct Vertex {
   vec3 position;
