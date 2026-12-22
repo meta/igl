@@ -126,7 +126,7 @@ TEST_F(WebGPUMemorylessTextureTest, MemorylessWithOptionalFeaturesDisabled) {
   ASSERT_NE(texture, nullptr);
   // Without the optional features, the texture falls back to a regular attachment
   auto* const wgpuTexture = static_cast<WGPUTexture>(
-      std::static_pointer_cast<webgpu::Texture>(texture)->getNativeImage());
+      static_cast<::igl::webgpu::Texture*>(texture.get())->getNativeImage());
   ASSERT_NE(wgpuTexture, nullptr);
   EXPECT_EQ(wgpuTextureGetUsage(wgpuTexture) & WGPUTextureUsage_TransientAttachment,
             WGPUTextureUsage_None);

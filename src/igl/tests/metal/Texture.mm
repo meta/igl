@@ -109,7 +109,7 @@ TEST_F(TextureMTLTest, GetMipmapsCount) {
   const std::shared_ptr<ITexture> mipTexture = device_->createTexture(miptexDesc, &res);
   ASSERT_TRUE(res.isOk());
 
-  auto mtlTexture = std::static_pointer_cast<metal::Texture>(mipTexture);
+  auto mtlTexture = static_cast<::igl::metal::Texture*>(mipTexture.get());
   mtlTexture->generateMipmap(*cmdQueue_);
 
   // Wait for completion
