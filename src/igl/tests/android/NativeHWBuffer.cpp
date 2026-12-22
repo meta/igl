@@ -437,6 +437,33 @@ TEST_F(NativeHWBufferTextureTestVulkan, SharedMemoryTexture) {
       *iglDev_, *cmdQueue_, texture, pixels_.data(), "HWBufferTextureVulkan");
 }
 
+// Camera YUV buffers need a sampler YCbCr conversion on import.
+TEST_F(NativeHWBufferTextureTestVulkan, AYuvBufferImportsWithAYcbcrConversion) {
+  auto* platformDevice = iglDev_->getPlatformDevice<igl::vulkan::PlatformDevice>();
+  ASSERT_NE(platformDevice, nullptr);
+  const AHardwareBuffer_Desc yuvDesc = {
+      .width = 64,
+      .height = 64,
+      .layers = 1,
+      .format = AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420,
+      .usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE,
+  };
+  AHardwareBuffer* yuvBuffer = nullptr;
+  if (AHardwareBuffer_allocate(&yuvDesc, &yuvBuffer) != 0) {
+    // @fb-only
+    GTEST_SKIP() << "Y8Cb8Cr8_420 is not supported on this device";
+  }
+  Result outResult;
+
+  const auto texture = platformDevice->createTextureWithSharedMemory(yuvBuffer, &outResult);
+  AHardwareBuffer_release(yuvBuffer);
+
+  ASSERT_TRUE(outResult.isOk()) << outResult.message;
+  ASSERT_NE(texture, nullptr);
+  const auto& imported = static_cast<const vulkan::android::NativeHWTextureBuffer&>(*texture);
+  EXPECT_NE(imported.getVkSamplerYcbcrConversion(), VK_NULL_HANDLE);
+}
+
 } // namespace igl::tests
 
 #endif // defined(IGL_ANDROID_HWBUFFER_SUPPORTED)
