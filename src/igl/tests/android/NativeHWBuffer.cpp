@@ -35,6 +35,8 @@ using namespace igl::android;
 
 constexpr uint32_t kOffscreenTexWidth = 10u;
 constexpr uint32_t kOffscreenTexHeight = 10u;
+// Knuth's multiplicative hash constant: spreads consecutive indices over all four bytes.
+constexpr uint32_t kPixelPatternMultiplier = 2654435761u;
 
 class NativeHWBufferTest : public ::testing::Test {
  public:
@@ -141,15 +143,15 @@ TEST_F(NativeHWBufferTest, ResolveAHBImportUsageStripsAttachmentForExternalForma
 }
 
 TEST_F(NativeHWBufferTest, allocateNativeHWBuffer) {
-  AHardwareBuffer* hwBuffer;
+  AHardwareBuffer* hwBuffer = nullptr;
   auto allocationResult = allocateNativeHWBuffer(
       TextureDesc::newNativeHWBufferImage(
           TextureFormat::RGBA_UNorm8, TextureDesc::TextureUsageBits::Sampled, 100, 100),
       false,
       &hwBuffer);
 
-  EXPECT_TRUE(allocationResult.isOk());
-  EXPECT_NE(hwBuffer, nullptr);
+  ASSERT_TRUE(allocationResult.isOk()) << allocationResult.message;
+  ASSERT_NE(hwBuffer, nullptr);
 
   AHardwareBuffer_Desc hwbDesc;
   AHardwareBuffer_describe(hwBuffer, &hwbDesc);
@@ -166,7 +168,7 @@ TEST_F(NativeHWBufferTest, allocateNativeHWBuffer) {
 }
 
 TEST_F(NativeHWBufferTest, LockBuffer) {
-  AHardwareBuffer* hwBuffer;
+  AHardwareBuffer* hwBuffer = nullptr;
 
   auto allocationResult = allocateNativeHWBuffer(
       TextureDesc::newNativeHWBufferImage(
@@ -174,8 +176,8 @@ TEST_F(NativeHWBufferTest, LockBuffer) {
       false,
       &hwBuffer);
 
-  EXPECT_TRUE(allocationResult.isOk());
-  EXPECT_NE(hwBuffer, nullptr);
+  ASSERT_TRUE(allocationResult.isOk()) << allocationResult.message;
+  ASSERT_NE(hwBuffer, nullptr);
 
   {
     NativeHWTextureBufferTest testTxBuffer;
@@ -341,9 +343,9 @@ class NativeHWBufferTextureTest : public ::testing::Test {
     ASSERT_TRUE(allocationResult.isOk());
     ASSERT_NE(hwBuffer_, nullptr);
 
-    for (int i = 0; i < kOffscreenTexWidth * kOffscreenTexHeight; ++i) {
-      // NOLINTNEXTLINE(cert-msc50-cpp, facebook-hte-BadCall-rand)
-      pixels_[i] = rand() % 0xFFFFFFFF;
+    for (uint32_t i = 0; i < pixels_.size(); ++i) {
+      // Distinct bytes in every pixel, the same on every run.
+      pixels_[i] = (i + 1) * kPixelPatternMultiplier;
     }
 
     AHardwareBuffer_Desc hwbDesc;
@@ -372,7 +374,10 @@ class NativeHWBufferTextureTest : public ::testing::Test {
   }
 
   void TearDown() override {
-    AHardwareBuffer_release(hwBuffer_);
+    // SetUp() can stop before the allocation.
+    if (hwBuffer_ != nullptr) {
+      AHardwareBuffer_release(hwBuffer_);
+    }
   }
 
   // Member variables
@@ -397,7 +402,7 @@ class NativeHWBufferTextureTest : public ::testing::Test {
   size_t textureUnit_ = 0;
 
   std::array<uint32_t, kOffscreenTexWidth * kOffscreenTexHeight> pixels_;
-  AHardwareBuffer* hwBuffer_;
+  AHardwareBuffer* hwBuffer_ = nullptr;
 };
 
 using NativeHWBufferTextureTestOpenGL3 = NativeHWBufferTextureTest<igl::BackendType::OpenGL>;
@@ -405,11 +410,12 @@ using NativeHWBufferTextureTestOpenGL3 = NativeHWBufferTextureTest<igl::BackendT
 TEST_F(NativeHWBufferTextureTestOpenGL3, SharedMemoryTexture) {
   Result outResult;
 
-  auto platformDevice = iglDev_->getPlatformDevice<igl::opengl::egl::PlatformDevice>();
+  auto* platformDevice = iglDev_->getPlatformDevice<igl::opengl::egl::PlatformDevice>();
+  ASSERT_NE(platformDevice, nullptr);
   auto texture = platformDevice->createTextureWithSharedMemory(hwBuffer_, &outResult);
 
-  EXPECT_EQ(outResult.isOk(), true);
-  EXPECT_NE(texture.get(), nullptr);
+  ASSERT_TRUE(outResult.isOk()) << outResult.message;
+  ASSERT_NE(texture, nullptr);
 
   util::validateUploadedTexture(
       *iglDev_, *cmdQueue_, texture, pixels_.data(), "HWBufferTextureOpenGL3");
@@ -420,11 +426,12 @@ using NativeHWBufferTextureTestVulkan = NativeHWBufferTextureTest<igl::BackendTy
 TEST_F(NativeHWBufferTextureTestVulkan, SharedMemoryTexture) {
   Result outResult;
 
-  auto platformDevice = iglDev_->getPlatformDevice<igl::vulkan::PlatformDevice>();
+  auto* platformDevice = iglDev_->getPlatformDevice<igl::vulkan::PlatformDevice>();
+  ASSERT_NE(platformDevice, nullptr);
   auto texture = platformDevice->createTextureWithSharedMemory(hwBuffer_, &outResult);
 
-  EXPECT_EQ(outResult.isOk(), true);
-  EXPECT_NE(texture.get(), nullptr);
+  ASSERT_TRUE(outResult.isOk()) << outResult.message;
+  ASSERT_NE(texture, nullptr);
 
   util::validateUploadedTexture(
       *iglDev_, *cmdQueue_, texture, pixels_.data(), "HWBufferTextureVulkan");
