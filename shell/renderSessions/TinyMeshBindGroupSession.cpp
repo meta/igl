@@ -101,7 +101,7 @@ struct UniformsPerObject {
 };
 
 // from igl/shell/renderSessions/Textured3DCubeSession.cpp
-const float kHalf = 1.0f;
+constexpr float kHalf = 1.0f;
 
 // UV-mapped cube with indices: 24 vertices, 36 indices
 const VertexPosUvw kVertexData0[] = {

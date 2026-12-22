@@ -26,7 +26,7 @@ struct VertexPosUvw {
   glm::vec3 uvw;
 };
 
-const float kHalf = 1.0f;
+constexpr float kHalf = 1.0f;
 const VertexPosUvw kVertexData0[] = {
     {.position = {-kHalf, kHalf, -kHalf}, .uvw = {0.0, 1.0, 0.0}},
     {.position = {kHalf, kHalf, -kHalf}, .uvw = {1.0, 1.0, 0.0}},
