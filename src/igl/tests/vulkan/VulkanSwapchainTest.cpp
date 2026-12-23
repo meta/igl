@@ -305,6 +305,31 @@ TEST_P(VulkanSwapchainRecoveryTest, ADepthBufferFailureLeavesNoDepthTextureAndCa
   EXPECT_NE(ctx.swapchain_->getDepthVkImageView(), VK_NULL_HANDLE);
 }
 
+class VulkanSwapchainFormatTest : public VulkanSwapchainRecoveryTest {
+ public:
+  VulkanSwapchainFormatTest() {
+    surfaceFormats_ = {
+        {.format = VK_FORMAT_R8G8B8A8_UNORM, .colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR},
+        {.format = VK_FORMAT_A2B10G10R10_UNORM_PACK32,
+         .colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR},
+        {.format = VK_FORMAT_A2R10G10B10_UNORM_PACK32,
+         .colorSpace = VK_COLOR_SPACE_HDR10_ST2084_EXT},
+    };
+  }
+};
+
+TEST_P(VulkanSwapchainFormatTest, A10BitRequestKeepsItsColorSpaceInTheOtherChannelOrder) {
+  auto& ctx = device_->getVulkanContext();
+  ctx.config_.requestedSwapChainTextureFormat = TextureFormat::RGB10_A2_UNorm_Rev;
+  ctx.config_.swapChainColorSpace = ColorSpace::HDR10St2084;
+
+  ASSERT_TRUE(ctx.initSwapchain(kSize, kSize).isOk());
+
+  EXPECT_EQ(ctx.swapchain_->getFormatColor(), VK_FORMAT_A2R10G10B10_UNORM_PACK32);
+}
+
+INSTANTIATE_TEST_SUITE_P(LegacyAndTimeline, VulkanSwapchainFormatTest, ::testing::Bool());
+
 INSTANTIATE_TEST_SUITE_P(LegacyAndTimeline,
                          VulkanSwapchainRecoveryTest,
                          ::testing::Values(false, true));

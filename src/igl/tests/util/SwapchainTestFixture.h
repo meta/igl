@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <type_traits>
@@ -84,7 +85,8 @@ class VulkanSwapchainRecoveryTest : public ::testing::TestWithParam<bool> {
                                             VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                                             VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                                         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-                                        0,
+                                        // Views may take any offered 32-bit surface format.
+                                        VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT,
                                         VK_SAMPLE_COUNT_1_BIT,
                                         &result,
                                         "Swapchain recovery image"));
@@ -158,10 +160,10 @@ class VulkanSwapchainRecoveryTest : public ::testing::TestWithParam<bool> {
                                                               VkSurfaceKHR /*unused*/,
                                                               uint32_t* count,
                                                               VkSurfaceFormatKHR* formats) {
-    *count = 1;
+    const auto& offered = active->surfaceFormats_;
+    *count = static_cast<uint32_t>(offered.size());
     if (formats != nullptr) {
-      *formats = {.format = VK_FORMAT_R8G8B8A8_UNORM,
-                  .colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
+      std::copy(offered.begin(), offered.end(), formats);
     }
     return VK_SUCCESS;
   }
@@ -269,6 +271,9 @@ class VulkanSwapchainRecoveryTest : public ::testing::TestWithParam<bool> {
   // The first acquire's result: an error acquires nothing, a success code acquires image 1.
   VkResult firstAcquire_ = VK_ERROR_OUT_OF_DATE_KHR;
   VkResult presentResult_ = VK_SUCCESS;
+  // What the surface offers, read once when the device is created.
+  std::vector<VkSurfaceFormatKHR> surfaceFormats_{
+      {.format = VK_FORMAT_R8G8B8A8_UNORM, .colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR}};
   uint32_t debugAborts_ = 0;
 };
 // @fb-only
