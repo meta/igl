@@ -58,21 +58,9 @@ class MultiviewTest : public ::testing::Test {
     return vertUniformBuffer;
   }
 
-  //
-  // SetUp()
-  //
-  // This function sets up a render pass and a render pipeline descriptor
-  // so it is ready to render a simple quad with an input texture to an
-  // offscreen texture.
-  //
-  // The actual creation of the render pipeline state object is left
-  // to each test so that tests can replace the default settings with
-  // something more appropriate.
-  //
-  void SetUp() override {
+  // Prepare an offscreen render pass and pipeline descriptor for the stereo draw.
+  void setUpMultiview() {
     setDebugBreakEnabled(false);
-
-    const std::vector<DeviceFeatures> requestedFeatures{DeviceFeatures::Multiview};
 
     util::createDeviceAndQueue(iglDev_, cmdQueue_);
     ASSERT_NE(iglDev_, nullptr);
@@ -210,18 +198,24 @@ class MultiviewTest : public ::testing::Test {
 
 TEST_F(MultiviewTest, FramebufferMode) {
   FramebufferDesc desc;
-  EXPECT_TRUE(desc.mode == FramebufferMode::Mono);
+  EXPECT_EQ(desc.mode, FramebufferMode::Mono);
 
   desc.mode = FramebufferMode::Stereo;
-  EXPECT_TRUE(desc.mode == FramebufferMode::Stereo);
+  EXPECT_EQ(desc.mode, FramebufferMode::Stereo);
 
   desc.mode = FramebufferMode::Multiview;
-  EXPECT_TRUE(desc.mode == FramebufferMode::Multiview);
+  EXPECT_EQ(desc.mode, FramebufferMode::Multiview);
 }
 
 TEST_F(MultiviewTest, SinglePassStereo) {
-  if (!iglDev_->hasFeature(DeviceFeatures::Multiview)) {
-    GTEST_SKIP() << "Multiview is unsupported for this platform.";
+  if (backend_ == util::kBackendMtl) {
+    // @fb-only
+    GTEST_SKIP() << "Multiview is unsupported by the Metal backend.";
+  }
+
+  setUpMultiview();
+  if (HasFatalFailure() || IsSkipped()) {
+    return;
   }
 
   std::unique_ptr<IShaderStages> stages;
