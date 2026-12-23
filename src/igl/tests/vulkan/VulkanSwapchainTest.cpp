@@ -173,6 +173,24 @@ TEST_P(VulkanSwapchainRecoveryTest, OutOfDateAcquirePreservesImageAndRecovers) {
   EXPECT_FALSE(ctx.immediate_->hasPendingInjectedSemaphores());
 }
 
+TEST_P(VulkanSwapchainRecoveryTest, ASuboptimalAcquireKeepsTheImage) {
+  auto& ctx = device_->getVulkanContext();
+  auto& swapchain = *ctx.swapchain_;
+  firstAcquire_ = VK_SUBOPTIMAL_KHR;
+
+  const Result acquired = swapchain.acquireNextImage();
+
+  ASSERT_TRUE(acquired.isOk()) << acquired.message;
+  EXPECT_EQ(swapchain.getCurrentImageIndex(), 1);
+  EXPECT_EQ(acquireCalls_, 1);
+  // The frame waits on the acquire semaphore, which the suboptimal acquire signaled.
+  const auto& wrapper = ctx.immediate_->acquire();
+  if (!GetParam()) {
+    ASSERT_TRUE(ctx.immediate_->waitSemaphore(swapchain.getSemaphore()));
+  }
+  EXPECT_EQ(ctx.immediate_->wait(ctx.immediate_->submit(wrapper), 1'000'000'000), VK_SUCCESS);
+}
+
 namespace {
 VKAPI_ATTR VkResult VKAPI_CALL failingCreateImageView(VkDevice /*unused*/,
                                                       const VkImageViewCreateInfo* /*unused*/,

@@ -217,19 +217,21 @@ class VulkanSwapchainRecoveryTest : public ::testing::TestWithParam<bool> {
                                                              VkSemaphore semaphore,
                                                              VkFence fence,
                                                              uint32_t* imageIndex) {
-    if (++active->acquireCalls_ == 1) {
+    const bool first = ++active->acquireCalls_ == 1;
+    if (first && active->firstAcquire_ < 0) {
       *imageIndex = UINT32_MAX;
       if (fence != VK_NULL_HANDLE) {
         EXPECT_EQ(active->original_.vkGetFenceStatus(device, fence), VK_NOT_READY);
       }
-      return VK_ERROR_OUT_OF_DATE_KHR;
+      return active->firstAcquire_;
     }
     *imageIndex = 1;
     const VkSubmitInfo signal = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
                                  .signalSemaphoreCount = 1,
                                  .pSignalSemaphores = &semaphore};
-    return active->original_.vkQueueSubmit(
+    const VkResult submitted = active->original_.vkQueueSubmit(
         active->device_->getVulkanContext().deviceQueues_.graphicsQueue, 1, &signal, fence);
+    return submitted == VK_SUCCESS && first ? active->firstAcquire_ : submitted;
   }
 
   static void recordDebugAbort(const char* /*unused*/,
@@ -258,6 +260,8 @@ class VulkanSwapchainRecoveryTest : public ::testing::TestWithParam<bool> {
   std::vector<vulkan::VulkanImage> images_;
   VulkanFunctionTable original_{};
   uint32_t acquireCalls_ = 0;
+  // The first acquire's result: an error acquires nothing, a success code acquires image 1.
+  VkResult firstAcquire_ = VK_ERROR_OUT_OF_DATE_KHR;
   uint32_t debugAborts_ = 0;
 };
 // @fb-only
