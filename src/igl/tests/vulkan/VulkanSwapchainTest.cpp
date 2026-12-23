@@ -191,6 +191,32 @@ TEST_P(VulkanSwapchainRecoveryTest, ASuboptimalAcquireKeepsTheImage) {
   EXPECT_EQ(ctx.immediate_->wait(ctx.immediate_->submit(wrapper), 1'000'000'000), VK_SUCCESS);
 }
 
+TEST_P(VulkanSwapchainRecoveryTest, ASuboptimalPresentSucceeds) {
+  auto& swapchain = *device_->getVulkanContext().swapchain_;
+  const uint64_t frame = swapchain.getFrameNumber();
+  presentResult_ = VK_SUBOPTIMAL_KHR;
+
+  const Result presented = swapchain.present(VK_NULL_HANDLE);
+
+  EXPECT_TRUE(presented.isOk()) << presented.message;
+  EXPECT_EQ(swapchain.getFrameNumber(), frame + 1);
+}
+
+TEST_P(VulkanSwapchainRecoveryTest, AnOutOfDatePresentFails) {
+  auto& swapchain = *device_->getVulkanContext().swapchain_;
+  const uint64_t frame = swapchain.getFrameNumber();
+  presentResult_ = VK_ERROR_OUT_OF_DATE_KHR;
+  const auto listener = iglGetDebugAbortListener();
+  iglSetDebugAbortListener(recordDebugAbort);
+
+  const Result presented = swapchain.present(VK_NULL_HANDLE);
+
+  iglSetDebugAbortListener(listener);
+  EXPECT_FALSE(presented.isOk());
+  // The frame is over either way; the next one acquires again.
+  EXPECT_EQ(swapchain.getFrameNumber(), frame + 1);
+}
+
 namespace {
 VKAPI_ATTR VkResult VKAPI_CALL failingCreateImageView(VkDevice /*unused*/,
                                                       const VkImageViewCreateInfo* /*unused*/,

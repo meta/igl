@@ -72,6 +72,7 @@ class VulkanSwapchainRecoveryTest : public ::testing::TestWithParam<bool> {
     deviceTable.vkGetSwapchainImagesKHR = mockGetSwapchainImages;
     deviceTable.vkSetDebugUtilsObjectNameEXT = mockSetDebugUtilsObjectName;
     deviceTable.vkAcquireNextImageKHR = mockAcquireNextImage;
+    deviceTable.vkQueuePresentKHR = mockQueuePresent;
     for (uint32_t index = 0; index < kImageCount; ++index) {
       images_.push_back(ctx.createImage(VK_IMAGE_TYPE_2D,
                                         {.width = kSize, .height = kSize, .depth = 1},
@@ -234,6 +235,11 @@ class VulkanSwapchainRecoveryTest : public ::testing::TestWithParam<bool> {
     return submitted == VK_SUCCESS && first ? active->firstAcquire_ : submitted;
   }
 
+  static VKAPI_ATTR VkResult VKAPI_CALL mockQueuePresent(VkQueue /*unused*/,
+                                                         const VkPresentInfoKHR* /*unused*/) {
+    return active->presentResult_;
+  }
+
   static void recordDebugAbort(const char* /*unused*/,
                                const char* /*unused*/,
                                const char* /*unused*/,
@@ -262,6 +268,7 @@ class VulkanSwapchainRecoveryTest : public ::testing::TestWithParam<bool> {
   uint32_t acquireCalls_ = 0;
   // The first acquire's result: an error acquires nothing, a success code acquires image 1.
   VkResult firstAcquire_ = VK_ERROR_OUT_OF_DATE_KHR;
+  VkResult presentResult_ = VK_SUCCESS;
   uint32_t debugAborts_ = 0;
 };
 // @fb-only
