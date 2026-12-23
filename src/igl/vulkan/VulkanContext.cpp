@@ -28,7 +28,9 @@
 #endif // IGL_CMAKE_BUILD
 
 #include <igl/SamplerState.h>
+#if !defined(IGL_VULKAN_DISABLE_GLSLANG)
 #include <igl/glslang/GlslCompiler.h>
+#endif // !IGL_VULKAN_DISABLE_GLSLANG
 #include <igl/vulkan/Buffer.h>
 #include <igl/vulkan/CommandBuffer.h>
 #include <igl/vulkan/RenderPipelineState.h>
@@ -727,7 +729,9 @@ VulkanContext::VulkanContext(VulkanContextConfig config,
 #endif // IGL_CMAKE_BUILD
   vulkan::functions::initialize(*tableImpl_);
 
+#if !defined(IGL_VULKAN_DISABLE_GLSLANG)
   glslang::initializeCompiler();
+#endif // !IGL_VULKAN_DISABLE_GLSLANG
 
   createInstance();
 
@@ -874,7 +878,9 @@ VulkanContext::~VulkanContext() {
     vf_.vkDestroyInstance(vkInstance_, nullptr);
   }
 
+#if !defined(IGL_VULKAN_DISABLE_GLSLANG)
   glslang::finalizeCompiler();
+#endif // !IGL_VULKAN_DISABLE_GLSLANG
 
 #if IGL_LOGGING_ENABLED
   if (config_.enableExtraLogs) {

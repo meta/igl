@@ -891,6 +891,7 @@ VkResult ivkVmaCreateAllocator(const struct VulkanFunctionTable* vt,
   return vmaCreateAllocator(&ci, outVma);
 }
 
+#if !defined(IGL_VULKAN_DISABLE_GLSLANG)
 void ivkUpdateGlslangResource(glslang_resource_t* res,
                               const VkPhysicalDeviceProperties* props,
                               const VkPhysicalDeviceMeshShaderPropertiesEXT* meshShaderProps) {
@@ -936,3 +937,4 @@ void ivkUpdateGlslangResource(glslang_resource_t* res,
     res->max_mesh_view_count_ext = meshShaderProps->maxMeshMultiviewViewCount;
   }
 }
+#endif // !IGL_VULKAN_DISABLE_GLSLANG

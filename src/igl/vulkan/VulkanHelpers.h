@@ -9,7 +9,10 @@
 
 #pragma once
 
+#if !defined(IGL_VULKAN_DISABLE_GLSLANG)
 #include <glslang/Include/glslang_c_interface.h>
+#endif // !IGL_VULKAN_DISABLE_GLSLANG
+#include <stdbool.h>
 #include <igl/Macros.h>
 #include <igl/vulkan/VulkanFunctionTable.h>
 #include <igl/vulkan/VulkanVma.h>
@@ -271,9 +274,11 @@ VkResult ivkVmaCreateAllocator(const struct VulkanFunctionTable* vt,
                                VkDeviceSize preferredLargeHeapBlockSize,
                                VmaAllocator* outVma);
 
+#if !defined(IGL_VULKAN_DISABLE_GLSLANG)
 void ivkUpdateGlslangResource(glslang_resource_t* res,
                               const VkPhysicalDeviceProperties* props,
                               const VkPhysicalDeviceMeshShaderPropertiesEXT* meshShaderProps);
+#endif // !IGL_VULKAN_DISABLE_GLSLANG
 
 #ifdef __cplusplus
 }

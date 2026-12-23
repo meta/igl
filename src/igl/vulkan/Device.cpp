@@ -10,8 +10,10 @@
 #include <algorithm>
 #include <cstring>
 #include <igl/FramebufferWrapper.h>
+#if !defined(IGL_VULKAN_DISABLE_GLSLANG)
 #include <igl/glslang/GlslCompiler.h>
 #include <igl/glslang/GlslangHelpers.h>
+#endif // !IGL_VULKAN_DISABLE_GLSLANG
 #include <igl/vulkan/Buffer.h>
 #include <igl/vulkan/CommandQueue.h>
 #include <igl/vulkan/Common.h>
@@ -34,6 +36,11 @@
 #endif // IGL_SHADER_DUMP && IGL_DEBUG
 
 namespace {
+
+#if defined(IGL_VULKAN_DISABLE_GLSLANG)
+constexpr const char* kNoGlslCompilerMessage =
+    "This IGL build has no GLSL compiler: pass SPIR-V with ShaderInputType::Binary";
+#endif // IGL_VULKAN_DISABLE_GLSLANG
 
 #if IGL_SHADER_DUMP && IGL_DEBUG
 std::string sanitizeFileName(const std::string& fileName) {
@@ -58,6 +65,7 @@ bool supportsFormat(const VulkanFunctionTable& vf,
          properties.optimalTilingFeatures != 0;
 }
 
+#if !defined(IGL_VULKAN_DISABLE_GLSLANG)
 VkShaderStageFlagBits shaderStageToVkShaderStage(igl::ShaderStage stage) {
   switch (stage) {
   case igl::ShaderStage::Vertex:
@@ -73,6 +81,7 @@ VkShaderStageFlagBits shaderStageToVkShaderStage(igl::ShaderStage stage) {
   };
   return VK_SHADER_STAGE_FLAG_BITS_MAX_ENUM;
 }
+#endif // !IGL_VULKAN_DISABLE_GLSLANG
 
 const char* shaderStageToString(igl::ShaderStage stage) {
   switch (stage) {
@@ -519,6 +528,15 @@ std::shared_ptr<VulkanShaderModule> Device::createShaderModule(ShaderStage stage
 
   IGL_ENSURE_VULKAN_CONTEXT_THREAD(ctx_);
 
+#if defined(IGL_VULKAN_DISABLE_GLSLANG)
+  (void)stage;
+  (void)source;
+  (void)options;
+  (void)debugName;
+  Result::setResult(outResult, Result::Code::Unsupported, kNoGlslCompilerMessage);
+  return nullptr;
+#else
+
   const VkShaderStageFlagBits vkStage = shaderStageToVkShaderStage(stage);
   IGL_DEBUG_ASSERT(vkStage != VK_SHADER_STAGE_FLAG_BITS_MAX_ENUM);
   IGL_DEBUG_ASSERT(source);
@@ -626,6 +644,7 @@ std::shared_ptr<VulkanShaderModule> Device::createShaderModule(ShaderStage stage
       ctx_->getVkDevice(),
       vkShaderModule,
       util::getReflectionData(spirv.data(), spirv.size() * sizeof(uint32_t)));
+#endif // IGL_VULKAN_DISABLE_GLSLANG
 }
 
 std::shared_ptr<IFramebuffer> Device::createFramebufferInternal(const FramebufferDesc& desc,
@@ -702,6 +721,12 @@ std::unique_ptr<IShaderLibrary> Device::createShaderLibraryInternal(const Shader
     Result::setResult(outResult, Result::Code::ArgumentInvalid);
     return nullptr;
   }
+#if defined(IGL_VULKAN_DISABLE_GLSLANG)
+  if (desc.input.type == ShaderInputType::String) {
+    Result::setResult(outResult, Result::Code::Unsupported, kNoGlslCompilerMessage);
+    return nullptr;
+  }
+#endif // IGL_VULKAN_DISABLE_GLSLANG
   Result result;
   std::shared_ptr<VulkanShaderModule> vulkanShaderModule;
   if (desc.input.type == ShaderInputType::Binary) {
