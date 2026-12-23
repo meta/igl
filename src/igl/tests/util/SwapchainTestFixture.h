@@ -93,6 +93,8 @@ class VulkanSwapchainRecoveryTest : public ::testing::TestWithParam<bool> {
     ASSERT_TRUE(ctx.initSwapchain(kSize, kSize).isOk());
     if (!GetParam()) {
       ctx.timelineSemaphore_.reset();
+      // The legacy acquire path indexes these fences by image.
+      ASSERT_EQ(ctx.swapchain_->acquireFences.size(), kImageCount);
     } else if (ctx.timelineSemaphore_ == nullptr) {
       GTEST_SKIP() << "Timeline semaphores are unavailable on this device";
     }
