@@ -8,7 +8,11 @@
 #include "Texture.h"
 #include "util/TextureValidationHelpers.h"
 
+#include <algorithm>
+#include <cstdarg>
 #include <cstddef>
+#include <string>
+#include <vector>
 #include <igl/CommandBuffer.h>
 
 namespace igl::tests {
@@ -128,71 +132,150 @@ TEST_F(TextureTest, RenderToMip) {
 }
 
 namespace {
-void testUploadToMip(IDevice& device, ICommandQueue& cmdQueue, bool singleUpload) {
+/// How `testUploadToMip()` uploads the chain.
+enum class MipUpload : uint8_t {
+  /// One `upload()` per level.
+  LevelByLevel,
+  /// One `upload()` of the whole chain, `bytesPerRow` 0.
+  Single,
+  /// One `upload()` of the base level, then one `upload()` of every other level.
+  BaseThenRest,
+};
+
+/// Counts the IGL debug aborts raised while it exists, in builds that raise them.
+class DebugAbortCounter final {
+ public:
+  DebugAbortCounter() noexcept : previous_(iglGetDebugAbortListener()) {
+    abortCount = 0;
+    iglSetDebugAbortListener(&record);
+  }
+  ~DebugAbortCounter() noexcept {
+    iglSetDebugAbortListener(previous_);
+  }
+  DebugAbortCounter(const DebugAbortCounter&) = delete;
+  DebugAbortCounter& operator=(const DebugAbortCounter&) = delete;
+  DebugAbortCounter(DebugAbortCounter&&) = delete;
+  DebugAbortCounter& operator=(DebugAbortCounter&&) = delete;
+
+  [[nodiscard]] size_t aborts() const noexcept {
+    return abortCount;
+  }
+
+ private:
+  static void record(const char* /*category*/,
+                     const char* /*reason*/,
+                     const char* /*file*/,
+                     const char* /*func*/,
+                     int /*line*/,
+                     const char* /*format*/,
+                     va_list /*ap*/) {
+    ++abortCount;
+  }
+
+  // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+  inline static size_t abortCount = 0;
+  IGLErrorHandlerFunc previous_;
+};
+
+/// Uploads a `width` x `height` RGBA8 chain of `numMipLevels` levels, packed level after level
+/// with each level's rows at that level's own pitch, and reads each level back. No two rows of the
+/// chain share a color, so a level read at another level's pitch reads the wrong rows. The accepted
+/// uploads raise no IGL debug abort.
+void testUploadToMip(IDevice& device,
+                     ICommandQueue& cmdQueue,
+                     MipUpload mode,
+                     uint32_t width = 8,
+                     uint32_t height = 8,
+                     uint32_t numMipLevels = 4) {
+  SCOPED_TRACE("mode " + std::to_string(static_cast<int>(mode)) + ", " + std::to_string(width) +
+               " x " + std::to_string(height) + ", " + std::to_string(numMipLevels) + " levels");
   Result ret;
-
-  // Use a square output texture with mips
-  constexpr uint32_t kNumMipLevels = 2;
-  constexpr uint32_t kTexWidth = 2u;
-  constexpr uint32_t kTexHeight = 2u;
-  static_assert(kTexWidth > 1);
-  static_assert(1 << (kNumMipLevels - 1) == kTexWidth);
-  static_assert(kTexWidth == kTexHeight);
-
-  constexpr uint32_t kBaseMipColor = 0xdeadbeef;
-  constexpr uint32_t kMip1Color = 0x8badf00d;
-
-  static constexpr std::array<uint32_t, 5> kMipTextureData = {
-      kBaseMipColor, // Base Mip
-      kBaseMipColor, // Base Mip
-      kBaseMipColor, // Base Mip
-      kBaseMipColor, // Base Mip
-      kMip1Color, // Mip 1
-  };
-  static constexpr const uint32_t* kBaseMipData = kMipTextureData.data();
-  static constexpr const uint32_t* kMip1Data = kMipTextureData.data() + 4;
-
-  //---------------------------------------------------------------------
-  // Create texture with mip levels
-  //---------------------------------------------------------------------
-  TextureDesc texDesc = TextureDesc::new2D(TextureFormat::RGBA_UNorm8,
-                                           kTexWidth,
-                                           kTexHeight,
-                                           TextureDesc::TextureUsageBits::Sampled |
-                                               TextureDesc::TextureUsageBits::Attachment);
-  texDesc.numMipLevels = kNumMipLevels;
+  const TextureDesc texDesc = [&] {
+    TextureDesc desc = TextureDesc::new2D(TextureFormat::RGBA_UNorm8,
+                                          width,
+                                          height,
+                                          TextureDesc::TextureUsageBits::Sampled |
+                                              TextureDesc::TextureUsageBits::Attachment);
+    desc.numMipLevels = numMipLevels;
+    return desc;
+  }();
   auto tex = device.createTexture(texDesc, &ret);
   ASSERT_EQ(ret.code, Result::Code::Ok) << ret.message;
   ASSERT_TRUE(tex != nullptr);
 
-  //---------------------------------------------------------------------
-  // Validate initial state, upload pixel data, and generate mipmaps
-  //---------------------------------------------------------------------
-  if (singleUpload) {
-    ret = tex->upload(tex->getFullRange(0, 2), kMipTextureData.data());
-    ASSERT_EQ(ret.code, Result::Code::Ok) << ret.message;
-  } else {
-    ret = tex->upload(tex->getFullRange(0), kBaseMipData);
-    ASSERT_EQ(ret.code, Result::Code::Ok) << ret.message;
-
-    ret = tex->upload(tex->getFullRange(1), kMip1Data);
-    ASSERT_EQ(ret.code, Result::Code::Ok) << ret.message;
+  std::vector<std::vector<uint32_t>> levels;
+  std::vector<uint32_t> chain;
+  for (uint32_t mipLevel = 0; mipLevel < numMipLevels; ++mipLevel) {
+    const uint32_t mipWidth = std::max(width >> mipLevel, 1u);
+    const uint32_t mipHeight = std::max(height >> mipLevel, 1u);
+    std::vector<uint32_t> level;
+    for (uint32_t row = 0; row < mipHeight; ++row) {
+      // RGBA8 read as a little-endian word: A opaque, B the level, G the row, R a constant 0x40.
+      const uint32_t color = 0xff000000u | ((mipLevel + 1) << 16) | ((row + 1) << 8) | 0x40u;
+      level.insert(level.end(), mipWidth, color);
+    }
+    chain.insert(chain.end(), level.begin(), level.end());
+    levels.push_back(std::move(level));
   }
+  const auto fullRange = tex->getFullRange(0, numMipLevels);
+  ASSERT_EQ(chain.size() * sizeof(uint32_t), tex->getProperties().getBytesPerRange(fullRange));
+  // The uploads read the chain followed by as many sentinel texels again, so a level read at a
+  // larger level's row pitch stays inside the buffer and fails the readback instead of reading
+  // past the end.
+  const std::vector<uint32_t> source = [&] {
+    std::vector<uint32_t> padded = chain;
+    padded.resize(chain.size() * 2, 0xeeeeeeeeu);
+    return padded;
+  }();
 
-  util::validateUploadedTextureRange(
-      device, cmdQueue, tex, tex->getFullRange(0), kBaseMipData, "Base Level");
-
-  util::validateUploadedTextureRange(
-      device, cmdQueue, tex, tex->getFullRange(1), kMip1Data, "Mip 1");
+  {
+    const DebugAbortCounter debugAborts;
+    switch (mode) {
+    case MipUpload::LevelByLevel:
+      for (uint32_t mipLevel = 0; mipLevel < numMipLevels; ++mipLevel) {
+        ret = tex->upload(tex->getFullRange(mipLevel), levels[mipLevel].data());
+        EXPECT_EQ(ret.code, Result::Code::Ok) << ret.message;
+      }
+      break;
+    case MipUpload::Single:
+      ret = tex->upload(fullRange, source.data());
+      EXPECT_EQ(ret.code, Result::Code::Ok) << ret.message;
+      break;
+    case MipUpload::BaseThenRest:
+      ret = tex->upload(tex->getFullRange(0), levels[0].data());
+      EXPECT_EQ(ret.code, Result::Code::Ok) << ret.message;
+      ret = tex->upload(tex->getFullRange(1, numMipLevels - 1), source.data() + levels[0].size());
+      EXPECT_EQ(ret.code, Result::Code::Ok) << ret.message;
+      break;
+    }
+    EXPECT_EQ(debugAborts.aborts(), 0u);
+  }
+  for (uint32_t mipLevel = 0; mipLevel < numMipLevels; ++mipLevel) {
+    util::validateUploadedTextureRange(device,
+                                       cmdQueue,
+                                       tex,
+                                       tex->getFullRange(mipLevel),
+                                       levels[mipLevel].data(),
+                                       ("Uploaded, mip " + std::to_string(mipLevel)).c_str());
+  }
 }
 } // namespace
 
+/// A chain uploaded one level per call, or as its base level and then every other level in one
+/// call, is read back level by level.
 TEST_F(TextureTest, UploadToMipLevelByLevel) {
-  testUploadToMip(*iglDev_, *cmdQueue_, false);
+  testUploadToMip(*iglDev_, *cmdQueue_, MipUpload::LevelByLevel);
+  testUploadToMip(*iglDev_, *cmdQueue_, MipUpload::BaseThenRest);
 }
 
+/// A chain uploaded in one call is read level by level at each level's own row pitch, also for
+/// levels that are not powers of two (7 x 5, 3 x 2, 1 x 1), where level 1's pitch is not the base
+/// pitch halved.
 TEST_F(TextureTest, UploadToMipSingleUpload) {
-  testUploadToMip(*iglDev_, *cmdQueue_, true);
+  testUploadToMip(*iglDev_, *cmdQueue_, MipUpload::Single);
+  if (iglDev_->hasFeature(DeviceFeatures::TextureNotPot)) {
+    testUploadToMip(*iglDev_, *cmdQueue_, MipUpload::Single, 7, 5, 3);
+  }
 }
 
 namespace {

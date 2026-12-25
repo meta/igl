@@ -85,20 +85,25 @@ Result Texture::uploadInternal(TextureType type,
     return Result(Result::Code::Ok);
   }
   const auto& properties = getProperties();
-  const auto rangeBytesPerRow = bytesPerRow > 0 ? bytesPerRow : properties.getBytesPerRow(range);
+  // A range of several mip levels is one packed chain, each level at its own pitch. `upload()`
+  // accepts 0 or the first level's packed pitch for one; both mean that layout.
+  const size_t sourceBytesPerRow = range.numMipLevels > 1 ? 0 : bytesPerRow;
 
   const auto initialSlice = getMetalSlice(type, range.face, range.layer);
   const auto numSlices = getMetalSlice(type, range.numFaces, range.numLayers);
 
   if (get().storageMode == MTLStorageModePrivate) {
-    return uploadViaStagingBuffer(type, range, data, bytesPerRow);
+    return uploadViaStagingBuffer(type, range, data, sourceBytesPerRow);
   } else {
     for (auto mipLevel = range.mipLevel; mipLevel < range.mipLevel + range.numMipLevels;
          ++mipLevel) {
       const auto mipRange = range.atMipLevel(mipLevel);
       for (auto slice = initialSlice; slice < initialSlice + numSlices; ++slice) {
         const auto sliceRange = atMetalSlice(type, mipRange, slice);
-        const auto* sliceData = getSubRangeStart(data, range, sliceRange, bytesPerRow);
+        const auto* sliceData = getSubRangeStart(data, range, sliceRange, sourceBytesPerRow);
+        // Each mip level's rows are packed at that level's own pitch.
+        const size_t sliceBytesPerRow =
+            sourceBytesPerRow > 0 ? sourceBytesPerRow : properties.getBytesPerRow(sliceRange);
         const auto region = MTLRegionMake3D(sliceRange.x,
                                             sliceRange.y,
                                             sliceRange.z,
@@ -113,7 +118,7 @@ Result Texture::uploadInternal(TextureType type,
                    mipmapLevel:sliceRange.mipLevel
                          slice:getMetalSlice(type, sliceRange.face, sliceRange.layer)
                      withBytes:sliceData
-                   bytesPerRow:toMetalBytesPerRow(rangeBytesPerRow)
+                   bytesPerRow:toMetalBytesPerRow(sliceBytesPerRow)
                  bytesPerImage:0];
           break;
         }
@@ -122,8 +127,8 @@ Result Texture::uploadInternal(TextureType type,
                    mipmapLevel:sliceRange.mipLevel
                          slice:0 /* 3D array textures not supported */
                      withBytes:sliceData
-                   bytesPerRow:toMetalBytesPerRow(rangeBytesPerRow)
-                 bytesPerImage:toMetalBytesPerRow(rangeBytesPerRow * sliceRange.height)];
+                   bytesPerRow:toMetalBytesPerRow(sliceBytesPerRow)
+                 bytesPerImage:toMetalBytesPerRow(sliceBytesPerRow * sliceRange.height)];
           break;
         }
         case TextureType::ExternalImage:
