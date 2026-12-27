@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #import <Metal/Metal.h>
+#include <algorithm>
 #include <string>
 #include <vector>
 #include <igl/IGL.h>
@@ -293,6 +294,72 @@ TEST_F(SharedTextureChainUploadTest, CompressedChainReadsEachLevel) {
     }
   }
   EXPECT_GT(checkedFormats, 0u) << "the device samples a 16-byte-block compressed format";
+}
+
+// A block-compressed 3D chain uploaded in one call to CPU-visible storage is read slice by slice,
+// each depth slice at its level's pitch of block rows. macOS only, as above.
+TEST_F(SharedTextureChainUploadTest, Compressed3DChainReadsEachSlice) {
+  constexpr auto kFormat = TextureFormat::RGBA_BC7_UNORM_4x4;
+  ASSERT_NE(device_->getTextureFormatCapabilities(kFormat) &
+                ICapabilities::TextureFormatCapabilityBits::Sampled,
+            0)
+      << "macOS samples BC7";
+  // 16 x 16 x 4 texels in 4 x 4 blocks of 16 bytes: 4 slices of 4 x 4 blocks, then 2 of 2 x 2.
+  const TextureDesc desc{
+      .width = 16,
+      .height = 16,
+      .depth = 4,
+      .usage = TextureDesc::TextureUsageBits::Sampled,
+      .numMipLevels = 2,
+      .type = TextureType::ThreeD,
+      .format = kFormat,
+  };
+  Result result;
+  auto texture = device_->createTexture(desc, &result);
+  ASSERT_TRUE(result.isOk()) << result.message;
+  ASSERT_NE(texture, nullptr);
+  const id<MTLTexture> nativeTexture = static_cast<metal::Texture&>(*texture).get();
+  ASSERT_NE(nativeTexture.storageMode, MTLStorageModePrivate);
+  std::vector<std::vector<uint8_t>> levels;
+  std::vector<uint8_t> chain;
+  // Where a level's last slice ends if its slices are read the row pitch times the height in texels
+  // apart, 4 times their packed spacing: byte 3328 for level 0, past the 1152 bytes of packed data.
+  size_t texelRowsReadEnd = 0;
+  for (uint32_t level = 0; level < desc.numMipLevels; ++level) {
+    const uint32_t blocks = 4 >> level;
+    const uint32_t depth = desc.depth >> level;
+    const size_t rowPitch = static_cast<size_t>(blocks) * 16;
+    const size_t sliceBytes = rowPitch * blocks;
+    texelRowsReadEnd =
+        std::max(texelRowsReadEnd, chain.size() + (depth - 1) * rowPitch * blocks * 4 + sliceBytes);
+    std::vector<uint8_t> bytes(sliceBytes * depth);
+    // The slice index is in each byte, so no two slices of a level hold the same bytes.
+    for (size_t i = 0; i < bytes.size(); ++i) {
+      bytes[i] = static_cast<uint8_t>(i * 7 + (i / sliceBytes) * 31 + level * 53);
+    }
+    chain.insert(chain.end(), bytes.begin(), bytes.end());
+    levels.push_back(std::move(bytes));
+  }
+  // Sentinel bytes after the packed data keep a slice read from such an offset inside the buffer,
+  // so it fails the comparison below instead of reading past the end.
+  ASSERT_GT(texelRowsReadEnd, chain.size());
+  chain.resize(texelRowsReadEnd, 0xEE);
+
+  result = texture->upload(texture->getFullMipRange(), chain.data());
+
+  ASSERT_TRUE(result.isOk()) << result.message;
+  for (uint32_t level = 0; level < desc.numMipLevels; ++level) {
+    const uint32_t blocks = 4 >> level;
+    const uint32_t depth = desc.depth >> level;
+    std::vector<uint8_t> actual(levels[level].size());
+    [nativeTexture getBytes:actual.data()
+                bytesPerRow:blocks * 16
+              bytesPerImage:blocks * blocks * 16
+                 fromRegion:MTLRegionMake3D(0, 0, 0, blocks * 4, blocks * 4, depth)
+                mipmapLevel:level
+                      slice:0];
+    EXPECT_EQ(actual, levels[level]) << "level " << level;
+  }
 }
 #endif // IGL_PLATFORM_MACOSX
 

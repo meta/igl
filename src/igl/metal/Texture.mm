@@ -123,12 +123,16 @@ Result Texture::uploadInternal(TextureType type,
           break;
         }
         case TextureType::ThreeD: {
+          // A depth slice holds the level's rows of blocks.
+          const size_t sliceBytesPerImage =
+              sliceBytesPerRow * properties.getRows(TextureRangeDesc::new2D(
+                                     0, 0, sliceRange.width, sliceRange.height));
           [get() replaceRegion:region
                    mipmapLevel:sliceRange.mipLevel
                          slice:0 /* 3D array textures not supported */
                      withBytes:sliceData
                    bytesPerRow:toMetalBytesPerRow(sliceBytesPerRow)
-                 bytesPerImage:toMetalBytesPerRow(sliceBytesPerRow * sliceRange.height)];
+                 bytesPerImage:toMetalBytesPerRow(sliceBytesPerImage)];
           break;
         }
         case TextureType::ExternalImage:
