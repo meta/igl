@@ -815,9 +815,16 @@ Result ITexture::upload(const TextureRangeDesc& range,
       return Result(Result::Code::ArgumentInvalid, "bytesPerRow too small.");
     }
     if (IGL_DEBUG_VERIFY_NOT(range.numMipLevels > 1 && bytesPerRow != formatBytesPerRow)) {
-      return Result(Result::Code::ArgumentInvalid,
-                    "bytesPerRow MUST be 0 when uploading multiple mip levels.");
+      return Result(
+          Result::Code::ArgumentInvalid,
+          "bytesPerRow MUST be 0 or the tightly packed row pitch of the first mip level in "
+          "the range when uploading multiple mip levels.");
     }
+  }
+  // A chain is packed, each level at its own pitch: the tightly packed row pitch of the first mip
+  // level in the range, the only nonzero value accepted for one, is treated as 0.
+  if (range.numMipLevels > 1) {
+    bytesPerRow = 0;
   }
 
   const bool isSampledOrStorage = (getUsage() & (TextureDesc::TextureUsageBits::Sampled |

@@ -138,8 +138,14 @@ enum class MipUpload : uint8_t {
   LevelByLevel,
   /// One `upload()` of the whole chain, `bytesPerRow` 0.
   Single,
+  /// One `upload()` of the whole chain, `bytesPerRow` the tightly packed row pitch of level 0, the
+  /// first mip level in the range.
+  SingleWithBasePitch,
   /// One `upload()` of the base level, then one `upload()` of every other level.
   BaseThenRest,
+  /// As `BaseThenRest`, with `bytesPerRow` of the second call the tightly packed row pitch of
+  /// level 1, the first mip level in its range.
+  BaseThenRestWithPitch,
 };
 
 /// Counts the IGL debug aborts raised while it exists, in builds that raise them.
@@ -228,6 +234,7 @@ void testUploadToMip(IDevice& device,
     return padded;
   }();
 
+  const size_t basePitch = tex->getProperties().getBytesPerRow(tex->getFullRange(0));
   {
     const DebugAbortCounter debugAborts;
     switch (mode) {
@@ -241,38 +248,83 @@ void testUploadToMip(IDevice& device,
       ret = tex->upload(fullRange, source.data());
       EXPECT_EQ(ret.code, Result::Code::Ok) << ret.message;
       break;
+    case MipUpload::SingleWithBasePitch:
+      ret = tex->upload(fullRange, source.data(), basePitch);
+      EXPECT_EQ(ret.code, Result::Code::Ok) << ret.message;
+      break;
     case MipUpload::BaseThenRest:
       ret = tex->upload(tex->getFullRange(0), levels[0].data());
       EXPECT_EQ(ret.code, Result::Code::Ok) << ret.message;
       ret = tex->upload(tex->getFullRange(1, numMipLevels - 1), source.data() + levels[0].size());
       EXPECT_EQ(ret.code, Result::Code::Ok) << ret.message;
       break;
+    case MipUpload::BaseThenRestWithPitch:
+      ret = tex->upload(tex->getFullRange(0), levels[0].data());
+      EXPECT_EQ(ret.code, Result::Code::Ok) << ret.message;
+      ret = tex->upload(tex->getFullRange(1, numMipLevels - 1),
+                        source.data() + levels[0].size(),
+                        tex->getProperties().getBytesPerRow(tex->getFullRange(1)));
+      EXPECT_EQ(ret.code, Result::Code::Ok) << ret.message;
+      break;
     }
     EXPECT_EQ(debugAborts.aborts(), 0u);
   }
-  for (uint32_t mipLevel = 0; mipLevel < numMipLevels; ++mipLevel) {
-    util::validateUploadedTextureRange(device,
-                                       cmdQueue,
-                                       tex,
-                                       tex->getFullRange(mipLevel),
-                                       levels[mipLevel].data(),
-                                       ("Uploaded, mip " + std::to_string(mipLevel)).c_str());
+  const auto expectEveryLevel = [&](const char* when) {
+    for (uint32_t mipLevel = 0; mipLevel < numMipLevels; ++mipLevel) {
+      util::validateUploadedTextureRange(
+          device,
+          cmdQueue,
+          tex,
+          tex->getFullRange(mipLevel),
+          levels[mipLevel].data(),
+          (std::string(when) + ", mip " + std::to_string(mipLevel)).c_str());
+    }
+  };
+  expectEveryLevel("Uploaded");
+
+  // A refused upload writes nothing: its texels differ from the chain's in every bit, so any write
+  // of them shows in the readback. The sentinel texels follow them, as in `source`.
+  std::vector<uint32_t> inverted(source.size(), 0xeeeeeeeeu);
+  for (size_t i = 0; i < chain.size(); ++i) {
+    inverted[i] = ~chain[i];
+  }
+  const auto expectRefused =
+      [&](const TextureRangeDesc& range, size_t firstTexel, size_t pitch, const char* when) {
+        const Result refused = tex->upload(range, inverted.data() + firstTexel, pitch);
+        EXPECT_EQ(refused.code, Result::Code::ArgumentInvalid) << when;
+        expectEveryLevel(when);
+      };
+  if (mode == MipUpload::SingleWithBasePitch) {
+    // Any other nonzero pitch is refused for a chain.
+    expectRefused(fullRange, 0, basePitch + 4, "After a refused pitch");
+  }
+  if (mode == MipUpload::BaseThenRestWithPitch && numMipLevels > 2) {
+    // A chain that starts at level 1 refuses level 0's pitch: its first mip level is level 1.
+    expectRefused(tex->getFullRange(1, numMipLevels - 1),
+                  levels[0].size(),
+                  basePitch,
+                  "After a refused level 0 pitch");
   }
 }
 } // namespace
 
-/// A chain uploaded one level per call, or as its base level and then every other level in one
-/// call, is read back level by level.
+/// A chain uploaded one level per call, or as level 0 and then every other level in one call (with
+/// `bytesPerRow` 0 or the tightly packed row pitch of level 1, the first level in that range), is
+/// read back level by level. That range refuses level 0's pitch.
 TEST_F(TextureTest, UploadToMipLevelByLevel) {
   testUploadToMip(*iglDev_, *cmdQueue_, MipUpload::LevelByLevel);
   testUploadToMip(*iglDev_, *cmdQueue_, MipUpload::BaseThenRest);
+  testUploadToMip(*iglDev_, *cmdQueue_, MipUpload::BaseThenRestWithPitch);
 }
 
-/// A chain uploaded in one call is read level by level at each level's own row pitch, also for
-/// levels that are not powers of two (7 x 5, 3 x 2, 1 x 1), where level 1's pitch is not the base
-/// pitch halved.
+/// A chain uploaded in one call is read level by level at each level's own row pitch: with
+/// `bytesPerRow` 0, with the tightly packed row pitch of its first level (the only other value a
+/// chain accepts), for a 2-level chain, and for levels that are not powers of two (7 x 5, 3 x 2,
+/// 1 x 1), where level 1's pitch is not level 0's halved.
 TEST_F(TextureTest, UploadToMipSingleUpload) {
   testUploadToMip(*iglDev_, *cmdQueue_, MipUpload::Single);
+  testUploadToMip(*iglDev_, *cmdQueue_, MipUpload::SingleWithBasePitch);
+  testUploadToMip(*iglDev_, *cmdQueue_, MipUpload::SingleWithBasePitch, 8, 8, 2);
   if (iglDev_->hasFeature(DeviceFeatures::TextureNotPot)) {
     testUploadToMip(*iglDev_, *cmdQueue_, MipUpload::Single, 7, 5, 3);
   }

@@ -800,7 +800,8 @@ class ITexture : public ITrackedResource<ITexture>, public base::IAttachmentInte
    * @param data         The pointer to the data. May be a nullptr to force initialization without
    * providing data.
    * @param bytesPerRow Number of bytes per row. If 0, it will be autocalculated assuming no
-   * padding.
+   * padding. For a range of more than one mip level, it must be 0 or the tightly packed row pitch
+   * of the first mip level in the range; both mean packed, each level at its own pitch.
    * @param mipLevelBytes Number of bytes per mip level. If nullptr, it will be autocalculated
    * @return Result      A flag for the result of operation
    */
