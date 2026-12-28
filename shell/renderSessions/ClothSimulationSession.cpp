@@ -402,20 +402,21 @@ void ClothSimulationSession::update(SurfaceTextures surfaceTextures) noexcept {
     // Must match the 16x16 local size baked into the Vulkan GLSL and WebGPU WGSL kernels.
     const Dimensions threadgroupSize(16, 16, 1);
     const Dimensions threadgroupCount(kN / 16, kN / 16, 1);
+    const Dependencies deps{.buffers = {clothVertexBuffer_.get()}};
 
     computeEncoder0->bindBuffer(0, clothVertexBuffer_.get());
     computeEncoder0->bindBuffer(1, uniformBuffer_.get());
 
     for (int i = 0; i < 30; ++i) {
       computeEncoder0->bindComputePipelineState(updateVelocityPipelineState_);
-      computeEncoder0->dispatchThreadGroups(threadgroupCount, threadgroupSize);
+      computeEncoder0->dispatchThreadGroups(threadgroupCount, threadgroupSize, deps);
 
       computeEncoder0->bindComputePipelineState(updatePositionPipelineState_);
-      computeEncoder0->dispatchThreadGroups(threadgroupCount, threadgroupSize);
+      computeEncoder0->dispatchThreadGroups(threadgroupCount, threadgroupSize, deps);
     }
 
     computeEncoder0->bindComputePipelineState(updateNormalPipelineState_);
-    computeEncoder0->dispatchThreadGroups(threadgroupCount, threadgroupSize);
+    computeEncoder0->dispatchThreadGroups(threadgroupCount, threadgroupSize, deps);
 
     computeEncoder0->endEncoding();
   }
