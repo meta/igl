@@ -7,8 +7,7 @@
 
 #pragma once
 
-// NOLINTNEXTLINE(facebook-unused-include-check)
-#include <gtest/gtest.h>
+#include <gtest/gtest.h> // NOLINT(facebook-unused-include-check)
 
 #include <string_view>
 #include <igl/Device.h>

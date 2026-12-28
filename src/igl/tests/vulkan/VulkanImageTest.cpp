@@ -11,7 +11,6 @@
 
 #include <array>
 #include <cstdint>
-// NOLINTNEXTLINE(facebook-unused-include-check): std::directory_iterator
 #include <filesystem>
 #include <glm/common.hpp>
 #include <glm/gtc/color_space.hpp>

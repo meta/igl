@@ -34,8 +34,7 @@
 #else
 #error Unsupported OS
 #endif
-// NOLINTNEXTLINE(facebook-unused-include-check)
-#include <GLFW/glfw3native.h>
+#include <GLFW/glfw3native.h> // NOLINT(facebook-unused-include-check)
 #include <glm/ext.hpp>
 #include <glm/gtc/random.hpp>
 #include <stb/stb_image.h>

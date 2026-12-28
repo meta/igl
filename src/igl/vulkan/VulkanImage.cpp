@@ -8,7 +8,6 @@
 #include "VulkanImage.h"
 
 #include <array>
-// NOLINTNEXTLINE(facebook-unused-include-check)
 #include <cinttypes>
 #include <type_traits>
 #include <igl/vulkan/Common.h>

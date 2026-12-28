@@ -26,8 +26,7 @@
 #error Unsupported OS
 #endif
 
-// NOLINTNEXTLINE(facebook-unused-include-check)
-#include <GLFW/glfw3native.h>
+#include <GLFW/glfw3native.h> // NOLINT(facebook-unused-include-check)
 #include <cstdio>
 #include <cstring>
 #include <stb/stb_image_write.h>

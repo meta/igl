@@ -8,7 +8,6 @@
 #include <igl/vulkan/Common.h>
 
 #include <algorithm>
-// NOLINTNEXTLINE(facebook-unused-include-check) used on Linux (kPreloadLibs, libs arrays)
 #include <array>
 #include <cstdlib>
 #include <type_traits>
