@@ -11,8 +11,14 @@
 
 #include "../util/TestDevice.h"
 
+#include <igl/tests/util/device/vulkan/TestDevice.h>
 #include <igl/vulkan/Device.h>
+#include <igl/vulkan/HWDevice.h>
 #include <igl/vulkan/VulkanContext.h>
+
+#if IGL_PLATFORM_LINUX || IGL_PLATFORM_ANDROID
+#include <unistd.h>
+#endif
 
 #if IGL_PLATFORM_WINDOWS || IGL_PLATFORM_ANDROID || IGL_PLATFORM_MACOSX || IGL_PLATFORM_LINUX
 
@@ -89,6 +95,47 @@ TEST_F(VulkanFenceTest, ExportableFence) {
   GTEST_SKIP() << "Exportable fences may not be supported on this platform.";
 #endif
 }
+
+#if IGL_PLATFORM_LINUX || IGL_PLATFORM_ANDROID
+TEST_F(VulkanFenceTest, AnExportableFenceExportsItsSyncFd) {
+  // The shared test device does not enable VK_KHR_external_fence_fd.
+  iglDev_.reset();
+  auto context = vulkan::HWDevice::createContext(util::device::vulkan::getContextConfig(), nullptr);
+  ASSERT_NE(context, nullptr);
+  Result result;
+  const auto devices =
+      vulkan::HWDevice::queryDevices(*context, HWDeviceQueryDesc(HWDeviceType::Unknown), &result);
+  ASSERT_FALSE(devices.empty()) << result.message;
+  const char* extensions[] = {VK_KHR_EXTERNAL_FENCE_FD_EXTENSION_NAME};
+  const auto device = vulkan::HWDevice::create(
+      std::move(context), devices.front(), 0, 0, 1, extensions, nullptr, "Fence fd", &result);
+  ASSERT_NE(device, nullptr) << result.message;
+  auto& ctx = device->getVulkanContext();
+  if (!ctx.features().enabled(VK_KHR_EXTERNAL_FENCE_FD_EXTENSION_NAME,
+                              vulkan::VulkanFeatures::ExtensionType::Device)) {
+    // @fb-only
+    GTEST_SKIP() << "VK_KHR_external_fence_fd is unavailable";
+  }
+  const PFN_vkGetFenceFdKHR getFenceFd = ctx.vf_.vkGetFenceFdKHR;
+  ASSERT_NE(getFenceFd, nullptr);
+  vulkan::VulkanFence fence(ctx.vf_, ctx.getVkDevice(), 0, true, "testFenceFd");
+  ASSERT_TRUE(fence.signal(ctx.deviceQueues_.graphicsQueue));
+
+  const VkFenceGetFdInfoKHR info = {
+      .sType = VK_STRUCTURE_TYPE_FENCE_GET_FD_INFO_KHR,
+      .fence = fence.vkFence_,
+      .handleType = VK_EXTERNAL_FENCE_HANDLE_TYPE_SYNC_FD_BIT,
+  };
+  int fd = -2;
+  ASSERT_EQ(getFenceFd(ctx.getVkDevice(), &info, &fd), VK_SUCCESS);
+
+  // -1 means the signal already completed; otherwise the caller owns a descriptor.
+  EXPECT_GE(fd, -1);
+  if (fd >= 0) {
+    close(fd);
+  }
+}
+#endif
 
 TEST_F(VulkanFenceTest, MoveConstruction) {
   auto& ctx = getVulkanContext();
