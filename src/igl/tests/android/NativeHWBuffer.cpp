@@ -142,6 +142,23 @@ TEST_F(NativeHWBufferTest, ResolveAHBImportUsageStripsAttachmentForExternalForma
   EXPECT_NE(defined.textureUsage & TextureDesc::TextureUsageBits::Attachment, 0);
 }
 
+TEST_F(NativeHWBufferTest, ResolveAHBImportUsageMakesADepthBufferADepthAttachment) {
+  // A depth buffer need not advertise GPU_COLOR_OUTPUT; its aspect alone makes it an attachment.
+  const auto depth = TestableHWTextureBuffer::resolveAHBImportUsage(
+      AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE, VK_IMAGE_ASPECT_DEPTH_BIT, /*externalFormat=*/0);
+
+  EXPECT_EQ(depth.imageUsage,
+            static_cast<VkImageUsageFlags>(VK_IMAGE_USAGE_SAMPLED_BIT |
+                                           VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT));
+}
+
+TEST_F(NativeHWBufferTest, ResolveAHBImportUsageMakesADataBufferStorage) {
+  const auto data = TestableHWTextureBuffer::resolveAHBImportUsage(
+      AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER, VK_IMAGE_ASPECT_COLOR_BIT, /*externalFormat=*/0);
+
+  EXPECT_EQ(data.imageUsage, static_cast<VkImageUsageFlags>(VK_IMAGE_USAGE_STORAGE_BIT));
+}
+
 TEST_F(NativeHWBufferTest, allocateNativeHWBuffer) {
   AHardwareBuffer* hwBuffer = nullptr;
   auto allocationResult = allocateNativeHWBuffer(
