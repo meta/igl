@@ -764,20 +764,22 @@ TEST_F(VulkanImmediateCommandsTest, GetVkFenceFromSubmitHandle) {
   ctx.immediate_->wait(handle);
 }
 
-TEST_F(VulkanImmediateCommandsTest, StoreFDAndCachedFDFromSubmitHandle) {
+TEST_F(VulkanImmediateCommandsTest, CachedFdIsClearedWhenTheRowIsReacquired) {
   auto& ctx = getVulkanContext();
   ASSERT_NE(ctx.immediate_, nullptr);
+  auto& commands = *ctx.immediate_;
+  const auto handle = commands.submit(commands.acquire());
+  ASSERT_FALSE(handle.empty());
+  EXPECT_EQ(commands.cachedFDFromSubmitHandle(handle), -1);
+  constexpr int kTestFd = 42;
+  commands.storeFDInSubmitHandle(handle, kTestFd);
+  EXPECT_EQ(commands.cachedFDFromSubmitHandle(handle), kTestFd);
 
-  const auto& wrapper = ctx.immediate_->acquire();
-  auto handle = ctx.immediate_->submit(wrapper);
-
-  EXPECT_EQ(ctx.immediate_->cachedFDFromSubmitHandle(handle), -1);
-
-  const int testFD = 42;
-  ctx.immediate_->storeFDInSubmitHandle(handle, testFD);
-  EXPECT_EQ(ctx.immediate_->cachedFDFromSubmitHandle(handle), testFD);
-
-  ctx.immediate_->wait(handle);
+  commands.waitAll();
+  const auto& reacquired = commands.acquire();
+  EXPECT_EQ(reacquired.handle.bufferIndex, handle.bufferIndex);
+  EXPECT_EQ(commands.cachedFDFromSubmitHandle(reacquired.handle), -1);
+  commands.discard(reacquired);
 }
 
 TEST_F(VulkanImmediateCommandsTest, InjectedSemaphoreCapacityFailureIsReported) {
@@ -1184,34 +1186,6 @@ TEST_F(VulkanImmediateCommandsTest, UnchainedSubmitWithInjectedWaitChainsToNext)
     EXPECT_EQ(commands.wait(handle), VK_SUCCESS);
     commands.waitAll();
   }
-}
-
-TEST_F(VulkanImmediateCommandsTest, CachedFDDefaultIsNegativeOne) {
-  auto& ctx = getVulkanContext();
-  ASSERT_NE(ctx.immediate_, nullptr);
-
-  const auto& wrapper = ctx.immediate_->acquire();
-  auto handle = ctx.immediate_->submit(wrapper);
-  ASSERT_FALSE(handle.empty());
-
-  EXPECT_EQ(ctx.immediate_->cachedFDFromSubmitHandle(handle), -1);
-
-  ctx.immediate_->wait(handle);
-}
-
-TEST_F(VulkanImmediateCommandsTest, StoreFDAndCachedFDRoundTrip) {
-  auto& ctx = getVulkanContext();
-  ASSERT_NE(ctx.immediate_, nullptr);
-
-  const auto& wrapper = ctx.immediate_->acquire();
-  auto handle = ctx.immediate_->submit(wrapper);
-  ASSERT_FALSE(handle.empty());
-
-  constexpr int kTestFD = 42;
-  ctx.immediate_->storeFDInSubmitHandle(handle, kTestFD);
-  EXPECT_EQ(ctx.immediate_->cachedFDFromSubmitHandle(handle), kTestFD);
-
-  ctx.immediate_->wait(handle);
 }
 
 TEST_F(VulkanImmediateCommandsTest, DeviceLostOnSubmitIsReported) {
