@@ -10,6 +10,7 @@
 #include <igl/vulkan/VulkanImmediateCommands.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -22,6 +23,7 @@
 #include <tuple>
 #include <type_traits>
 #include <vector>
+#include <igl/Common.h>
 #include <igl/tests/util/TestDevice.h>
 #include <igl/vulkan/Device.h>
 #include <igl/vulkan/VulkanContext.h>
@@ -566,9 +568,17 @@ class VulkanImmediateCommandsTest : public ::testing::Test {
   }
   VulkanFunctionTable realFenceTable_ = {};
 
+  static constexpr int quarantineResetCallsPerAcquire() {
+    return static_cast<int>(Commands::kMaxCommandBuffers * Commands::kMaxQuarantineReclaimRounds);
+  }
+
   /// A pool over the traced function table, with nothing traced yet but its own calls.
   [[nodiscard]] std::unique_ptr<Commands> tracedPool(const VulkanFunctionTable& vf,
                                                      bool synchronization2) {
+    // IGLLogOnce deduplicates the formatted message for the process, not per pool.
+    static std::atomic_uint64_t nextPoolId{0};
+    const std::string name =
+        "Failure test " + std::to_string(nextPoolId.fetch_add(1, std::memory_order_relaxed));
     auto& ctx = getVulkanContext();
     auto commands = std::make_unique<Commands>(vf,
                                                ctx.getVkDevice(),
@@ -576,7 +586,7 @@ class VulkanImmediateCommandsTest : public ::testing::Test {
                                                false,
                                                synchronization2,
                                                synchronization2,
-                                               "Failure test");
+                                               name.c_str());
     gTrace.lines.clear();
     return commands;
   }
@@ -1877,6 +1887,9 @@ TEST_F(VulkanImmediateCommandsTest, ADiscardedReusedRowKeepsItsPendingFenceReset
   commands->waitAll();
   ASSERT_EQ(availableRows(*commands), 0u);
   const IGLLogHandlerFunc previous = IGLLogGetHandler();
+  IGL_SCOPE_EXIT {
+    IGLLogSetHandler(previous);
+  };
   IGLLogSetHandler(countSignaledFenceLogs);
   gSignaledFenceLogs = 0;
 
@@ -1889,7 +1902,6 @@ TEST_F(VulkanImmediateCommandsTest, ADiscardedReusedRowKeepsItsPendingFenceReset
   // Fence resets work again; command buffer resets still fail.
   gTrace.resetFencesResult = VK_SUCCESS;
   const auto& second = commands->acquire();
-  IGLLogSetHandler(previous);
   EXPECT_EQ(gSignaledFenceLogs, 1);
   EXPECT_EQ(second.handle.bufferIndex, row);
   EXPECT_EQ(gTrace.real.vkGetFenceStatus(device, rowFence(*commands, second.handle.bufferIndex)),
@@ -1915,6 +1927,7 @@ int countReusedRowLogs(IGLLogLevel /*level*/, const char* IGL_RESTRICT format, v
 TEST_F(VulkanImmediateCommandsTest, PersistentResetFailuresFallBackToReusingAQuarantinedRow) {
   const VulkanFunctionTable vf = tracedTable(getVulkanContext().vf_);
   const auto commands = tracedPool(vf, false);
+  ASSERT_NE(commands, nullptr);
   const TracedCallsSucceedAtScopeEnd succeed;
   for (uint32_t i = 0; i < Commands::kMaxCommandBuffers; ++i) {
     std::ignore = commands->submit(commands->acquire());
@@ -1923,19 +1936,23 @@ TEST_F(VulkanImmediateCommandsTest, PersistentResetFailuresFallBackToReusingAQua
   commands->waitAll();
   ASSERT_EQ(availableRows(*commands), 0u);
   const IGLLogHandlerFunc previous = IGLLogGetHandler();
+  IGL_SCOPE_EXIT {
+    IGLLogSetHandler(previous);
+  };
   IGLLogSetHandler(countReusedRowLogs);
   gReusedRowLogs = 0;
 
+  int resetsBefore = gTrace.resetCalls;
   const auto& first = commands->acquire();
+  EXPECT_EQ(gTrace.resetCalls - resetsBefore, quarantineResetCallsPerAcquire());
   EXPECT_FALSE(commands->isDeviceLost());
-  const uint32_t firstRow = first.handle.bufferIndex;
   commands->discard(first);
   // the discard's reset fails too: the row is quarantined again, and the next acquisition reuses
   // a quarantined row the same way
+  resetsBefore = gTrace.resetCalls;
   const auto& second = commands->acquire();
-  IGLLogSetHandler(previous);
+  EXPECT_EQ(gTrace.resetCalls - resetsBefore, quarantineResetCallsPerAcquire());
   EXPECT_EQ(gReusedRowLogs, 1);
-  EXPECT_LT(firstRow, Commands::kMaxCommandBuffers);
   gTrace.resetCommandBufferResult = VK_SUCCESS;
   commands->discard(second);
 }
