@@ -120,7 +120,7 @@ igl::Result validateShaderModule(const igl::vulkan::util::SpvModuleInfo& info,
 
 namespace igl::vulkan {
 
-Device::Device(std::unique_ptr<VulkanContext> ctx) : ctx_(std::move(ctx)), platformDevice_(*this) {}
+Device::Device(std::unique_ptr<VulkanContext> ctx) : ctx_{std::move(ctx)}, platformDevice_(*this) {}
 
 std::shared_ptr<ICommandQueue> Device::createCommandQueueInternal(const CommandQueueDesc& desc,
                                                                   Result* IGL_NULLABLE outResult) {

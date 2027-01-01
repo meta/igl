@@ -63,7 +63,7 @@ class VulkanPipelineBuilder final {
   VkPipelineMultisampleStateCreateInfo multisampleState_;
   VkPipelineDepthStencilStateCreateInfo depthStencilState_;
   std::vector<VkPipelineColorBlendAttachmentState> colorBlendAttachmentStates_;
-  uint32_t subpass_ = 0;
+  uint32_t subpass_{0};
   static uint32_t numPipelinesCreated;
 };
 

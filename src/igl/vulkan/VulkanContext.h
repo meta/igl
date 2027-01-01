@@ -89,7 +89,7 @@ struct DeviceQueues {
 
 struct DescriptorBuffer {
   std::shared_ptr<VulkanBuffer> buffer;
-  size_t offset = 0;
+  size_t offset{0};
   VulkanImmediateCommands::SubmitHandle handle = {};
   VkCommandBuffer bindCmdBuffer = VK_NULL_HANDLE;
 };
@@ -232,11 +232,11 @@ class VulkanContext final {
 
   struct RenderPassHandle {
     VkRenderPass pass = VK_NULL_HANDLE;
-    uint8_t index = 0;
+    uint8_t index{0};
     // render passes that are compatible with each other (see
     // VulkanRenderPassBuilder::compatibilityKey()) share a compatIndex
-    uint8_t compatIndex = 0;
-    uint8_t numSubpasses = 1;
+    uint8_t compatIndex{0};
+    uint8_t numSubpasses{1};
   };
 
   // render passes are owned and managed by the context. The returned handle has a null pass if the
@@ -453,7 +453,7 @@ class VulkanContext final {
   std::unique_ptr<VulkanFunctionTable> tableImpl_;
 
   VkInstance IGL_NULLABLE vkInstance_ = VK_NULL_HANDLE;
-  bool loaderVersionSupported_ = false;
+  bool loaderVersionSupported_{false};
   VkDebugUtilsMessengerEXT vkDebugUtilsMessenger_ = VK_NULL_HANDLE;
   VkSurfaceKHR vkSurface_ = VK_NULL_HANDLE;
   VkPhysicalDevice IGL_NULLABLE vkPhysicalDevice_ = VK_NULL_HANDLE;
@@ -467,7 +467,7 @@ class VulkanContext final {
   // Provided by VK_EXT_mesh_shader
   VkPhysicalDeviceMeshShaderPropertiesEXT vkPhysicalDeviceMeshShaderPropertiesEXT_{};
 
-  uint32_t graphicsQueueTimestampValidBits_ = 0;
+  uint32_t graphicsQueueTimestampValidBits_{0};
 
   std::vector<VkFormat> deviceDepthFormats_;
   std::vector<VkSurfaceFormatKHR> deviceSurfaceFormats_;
@@ -489,7 +489,7 @@ class VulkanContext final {
   std::unique_ptr<VulkanBuffer> dummyUniformBuffer_;
   std::unique_ptr<VulkanBuffer> dummyStorageBuffer_;
   // don't use staging on devices with device-local host-visible memory
-  bool useStagingForBuffers_ = true;
+  bool useStagingForBuffers_{true};
 
   std::unique_ptr<VulkanContextImpl> pimpl_;
 
@@ -503,7 +503,7 @@ class VulkanContext final {
 
   // Context-owned cache for Android AHB external-format YCbCr conversions.
   struct ExternalYcbcrConversionEntry {
-    uint64_t externalFormat = 0;
+    uint64_t externalFormat{0};
     VkSamplerYcbcrModelConversion ycbcrModel = VK_SAMPLER_YCBCR_MODEL_CONVERSION_RGB_IDENTITY;
     VkSamplerYcbcrRange ycbcrRange = VK_SAMPLER_YCBCR_RANGE_ITU_FULL;
     VkChromaLocation xChromaOffset = VK_CHROMA_LOCATION_COSITED_EVEN;
@@ -523,10 +523,10 @@ class VulkanContext final {
   mutable ldr::Pool<TextureTag, std::shared_ptr<VulkanTexture>> textures_;
   mutable ldr::Pool<SamplerTag, VulkanSampler> samplers_;
   // a texture/sampler was created since the last descriptor set update
-  mutable bool awaitingCreation_ = false;
+  mutable bool awaitingCreation_{false};
   // an earlier descriptor-set fence wait returned something other than VK_SUCCESS, so
   // subsequent attempts poll rather than blocking for the full fenceTimeoutNanoseconds
-  bool descriptorSetWaitDegraded_ = false;
+  bool descriptorSetWaitDegraded_{false};
 
   mutable std::atomic<size_t> drawCallCount_{0};
   mutable std::atomic<size_t> shaderCompilationCount_{0};
@@ -600,18 +600,18 @@ class VulkanContext final {
 
   struct DeferredTask {
     DeferredTask(std::packaged_task<void()>&& task, SubmitHandle handle) :
-      task(std::move(task)), handle(handle) {}
+      task{std::move(task)}, handle{handle} {}
     std::packaged_task<void()> task;
     SubmitHandle handle;
-    uint64_t frameId = 0;
+    uint64_t frameId{0};
   };
 
   mutable std::deque<DeferredTask> deferredTasks;
 
   // sync resources
-  uint32_t syncCurrentIndex = 0u;
+  uint32_t syncCurrentIndex{0u};
   std::vector<SubmitHandle> syncSubmitHandles;
-  mutable bool ringBufferReadSinceSubmit = false;
+  mutable bool ringBufferReadSinceSubmit{false};
 
   VkPhysicalDeviceMemoryProperties memoryProperties{};
 

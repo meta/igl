@@ -294,7 +294,7 @@ void Framebuffer::updateDrawableInternal(SurfaceTextures surfaceTextures, bool u
 }
 
 Framebuffer::Framebuffer(const Device& device, FramebufferDesc desc) :
-  device_(device), desc_(std::move(desc)) {
+  device_(device), desc_{std::move(desc)} {
   IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_CREATE);
   validateAttachments();
 }

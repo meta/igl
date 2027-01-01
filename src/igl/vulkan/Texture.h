@@ -96,7 +96,7 @@ class Texture : public ITexture {
   Device& device_;
   TextureDesc desc_;
   // desc_.storage is rewritten by create(); this is what the caller asked for.
-  ResourceStorage requestedStorage_ = ResourceStorage::Invalid;
+  ResourceStorage requestedStorage_{ResourceStorage::Invalid};
   // Set by createView(): the first mip level and layer of the base texture that the view shows.
   uint32_t viewMipLevel_{0};
   uint32_t viewLayer_{0};
@@ -113,7 +113,7 @@ class Texture : public ITexture {
 
   /// @brief To record whether mipmaps are available and uploaded to the GPU. This is used by the
   /// `isRequiredGenerateMipmap()` function
-  mutable bool mipmapsAreAvailableAndUploaded_ = false;
+  mutable bool mipmapsAreAvailableAndUploaded_{false};
 };
 
 } // namespace igl::vulkan

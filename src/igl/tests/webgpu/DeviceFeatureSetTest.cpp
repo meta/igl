@@ -39,7 +39,7 @@ class WebGPUDeviceFeatureSetTest : public ::testing::Test {
   }
 
   std::unique_ptr<webgpu::Device> device_;
-  const webgpu::PlatformDevice* platformDevice_ = nullptr;
+  const webgpu::PlatformDevice* platformDevice_{nullptr};
 };
 
 TEST_F(WebGPUDeviceFeatureSetTest, PlatformDeviceExposesHandles) {

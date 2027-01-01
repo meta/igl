@@ -17,8 +17,8 @@ struct VulkanQueueDescriptor {
   constexpr static uint32_t kInvalid = 0xFFFFFFFF;
 
   VkQueueFlags queueFlags = 0;
-  uint32_t queueIndex = kInvalid;
-  uint32_t familyIndex = kInvalid;
+  uint32_t queueIndex{kInvalid};
+  uint32_t familyIndex{kInvalid};
 
   [[nodiscard]] bool isValid() const {
     return queueIndex != kInvalid && familyIndex != kInvalid;

@@ -63,8 +63,8 @@ class TimestampQueries final : public ITimestampQueries {
   // One raw timestamp query result (value + availability), read back via
   // VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT.
   struct QueryResult {
-    uint64_t timestamp = 0;
-    uint64_t available = 0;
+    uint64_t timestamp{0};
+    uint64_t available{0};
   };
 
   bool updateResults() const;
@@ -72,17 +72,17 @@ class TimestampQueries final : public ITimestampQueries {
   VulkanContext& ctx_;
   VkQueryPool queryPool_ = VK_NULL_HANDLE;
   VkCommandBuffer commandBuffer_ = VK_NULL_HANDLE;
-  uint32_t maxSlots_ = 0;
-  uint32_t currentSlot_ = 0;
-  bool resetRecorded_ = false;
-  float timestampPeriod_ = 0.0f;
-  TimestampQueryFidelity timingFidelity_ = TimestampQueryFidelity::LowOverhead;
+  uint32_t maxSlots_{0};
+  uint32_t currentSlot_{0};
+  bool resetRecorded_{false};
+  float timestampPeriod_{0.0f};
+  TimestampQueryFidelity timingFidelity_{TimestampQueryFidelity::LowOverhead};
   std::vector<std::string> labels_;
   // Tracks which slots have been written since the last reset() so a duplicate
   // beginElapsedQuery() on the same slot can be rejected.
   std::vector<bool> slotWritten_;
 
-  mutable bool resultsReady_ = false;
+  mutable bool resultsReady_{false};
   mutable std::vector<uint64_t> elapsedNanos_;
   // Result readback scratch, sized once in the ctor (maxSlots_ * 2) and reused
   // every updateResults() call to avoid per-poll heap allocation in the hot path.

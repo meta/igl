@@ -56,10 +56,10 @@ class VulkanFence final {
 
  public:
   // NOLINTBEGIN(readability-identifier-naming)
-  const VulkanFunctionTable* vf_{};
+  const VulkanFunctionTable* vf_{nullptr};
   VkDevice device_ = VK_NULL_HANDLE;
   VkFence vkFence_ = VK_NULL_HANDLE;
-  bool exportable_ = false;
+  bool exportable_{false};
   // NOLINTEND(readability-identifier-naming)
 };
 

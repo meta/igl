@@ -191,30 +191,30 @@ class RenderCommandEncoder : public IRenderCommandEncoder {
     // pushConstantsEnd) of `pushConstants`, which has as many bytes as
     // VkPhysicalDeviceLimits::maxPushConstantsSize. The bytes that no push wrote are 0.
     std::vector<uint8_t> pushConstants;
-    uint32_t pushConstantsBegin = 0;
-    uint32_t pushConstantsEnd = 0;
+    uint32_t pushConstantsBegin{0};
+    uint32_t pushConstantsEnd{0};
     // The push-constant stages of the pipeline layout that the push constants were last replayed
     // for in the current subpass, or 0. IGL pipeline layouts with the same stages have the same
     // push-constant range, so they are compatible for push constants.
     VkShaderStageFlags replayedPushConstantStages = 0;
 
     // The dynamic state that was set, if its `has` flag is set
-    bool hasCullMode = false;
+    bool hasCullMode{false};
     VkCullModeFlags cullMode = VK_CULL_MODE_NONE;
-    bool hasFrontFace = false;
+    bool hasFrontFace{false};
     VkFrontFace frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
-    bool hasStencilMasks = false;
+    bool hasStencilMasks{false};
     // the front face at index 0, the back face at index 1
     std::array<uint32_t, 2> stencilCompareMasks = {};
     std::array<uint32_t, 2> stencilWriteMasks = {};
-    bool hasStencilReference = false;
-    uint32_t stencilReference = 0;
-    bool hasBlendConstants = false;
+    bool hasStencilReference{false};
+    uint32_t stencilReference{0};
+    bool hasBlendConstants{false};
     std::array<float, 4> blendConstants = {};
-    bool hasDepthBias = false;
-    float depthBias = 0.0f;
-    float depthBiasClamp = 0.0f;
-    float depthBiasSlopeFactor = 0.0f;
+    bool hasDepthBias{false};
+    float depthBias{0.0f};
+    float depthBiasClamp{0.0f};
+    float depthBiasSlopeFactor{0.0f};
 
     // The descriptor set of a bind group. It is the raw descriptor set and not the handle of the
     // bind group, because the app can destroy the bind group before the next subpass. That frees
@@ -222,14 +222,14 @@ class RenderCommandEncoder : public IRenderCommandEncoder {
     // completes.
     struct BoundBindGroup {
       VkDescriptorSet dset = VK_NULL_HANDLE; // null if the binder provides the descriptor set
-      uint32_t usageMask = 0; // the bindings that the descriptor set has
+      uint32_t usageMask{0}; // the bindings that the descriptor set has
     };
 
     // The bind groups that provide the descriptor sets that are bound now, and the dynamic offsets
     // of the buffer one
     BoundBindGroup boundTextureGroup;
     BoundBindGroup boundBufferGroup;
-    uint32_t numBoundDynamicOffsets = 0;
+    uint32_t numBoundDynamicOffsets{0};
     std::array<uint32_t, IGL_UNIFORM_BLOCKS_BINDING_MAX> boundDynamicOffsets = {};
   };
 
@@ -263,8 +263,8 @@ class RenderCommandEncoder : public IRenderCommandEncoder {
   // records the GPU zones; null for a reusable command buffer
   TracyVkCtx tracyCtx_ = nullptr;
 #endif
-  bool isEncoding_ = false;
-  bool hasDepthAttachment_ = false;
+  bool isEncoding_{false};
+  bool hasDepthAttachment_{false};
   std::shared_ptr<IFramebuffer> framebuffer_;
 
   ResourcesBinder binder_;
@@ -274,36 +274,36 @@ class RenderCommandEncoder : public IRenderCommandEncoder {
   // The subpasses of the render pass: the first `numSubpasses_` entries are valid. A render pass
   // without subpasses has 1 subpass that does not read any input attachment.
   std::array<RenderPassDesc::SubpassDesc, IGL_SUBPASSES_MAX> subpasses_ = {};
-  uint32_t numSubpasses_ = 1;
-  uint32_t currentSubpass_ = 0;
-  uint32_t numColorAttachments_ = 0;
+  uint32_t numSubpasses_{1};
+  uint32_t currentSubpass_{0};
+  uint32_t numColorAttachments_{0};
   // The mip level, the layer and the mode of the attachments of the framebuffer
-  uint32_t framebufferMipLevel_ = 0;
-  uint32_t framebufferLayer_ = 0;
-  FramebufferMode framebufferMode_ = FramebufferMode::Mono;
+  uint32_t framebufferMipLevel_{0};
+  uint32_t framebufferLayer_{0};
+  FramebufferMode framebufferMode_{FramebufferMode::Mono};
 
   // Null unless the render pass is a multiview one with subpasses
   std::unique_ptr<ReplayState> replay_;
   // Whether the next draw call has to record the state in `replay_` again
-  bool isReplayPending_ = false;
+  bool isReplayPending_{false};
 
   /* Used to increment the draw call count. Should either be 0 or 1
    *  0: When draw call count is disabled during auxiliary draw calls
    *  1: All other times */
-  uint32_t drawCallCountEnabled_ = 1u;
+  uint32_t drawCallCountEnabled_{1u};
 
   bool isVertexBufferBound_[IGL_BUFFER_BINDINGS_MAX] = {};
 
   Dependencies dependencies_ = {};
 
-  const RenderPipelineState* rps_ = nullptr;
+  const RenderPipelineState* rps_{nullptr};
   BindGroupTextureHandle pendingBindGroupTexture_ = {};
   BindGroupBufferHandle pendingBindGroupBuffer_ = {};
-  uint32_t numDynamicOffsets_ = 0;
+  uint32_t numDynamicOffsets_{0};
   uint32_t dynamicOffsets_[IGL_UNIFORM_BLOCKS_BINDING_MAX] = {};
 
   std::shared_ptr<ITimestampQueries> timestampQueries_;
-  uint32_t timestampQuerySlotIndex_ = 0;
+  uint32_t timestampQuerySlotIndex_{0};
 };
 
 } // namespace igl::vulkan

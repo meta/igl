@@ -22,9 +22,9 @@ namespace igl::tests {
 namespace {
 
 struct FakeObject {
-  int refCount = 1;
-  int numAddRefs = 0;
-  int numReleases = 0;
+  int refCount{1};
+  int numAddRefs{0};
+  int numReleases{0};
 };
 
 } // namespace

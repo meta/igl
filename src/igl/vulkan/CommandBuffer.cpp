@@ -51,7 +51,7 @@ CommandBuffer::Reusable::Reusable(VulkanContext& ctx,
                                   bool executeInCommandBuffer) :
   ctx(ctx),
   commandPool(commandPool),
-  executeInCommandBuffer(executeInCommandBuffer),
+  executeInCommandBuffer{executeInCommandBuffer},
   slots(ctx.config_.maxResourceCount),
   arenas(ctx.config_.maxResourceCount) {
   for (std::shared_ptr<DescriptorPoolsArenas>& slotArenas : arenas) {

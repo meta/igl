@@ -22,8 +22,8 @@ constexpr uint32_t kQueriesPerSlot = 2;
 // VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT, which needs 8-byte aligned data
 // even where a uint64_t is only 4-byte aligned, as on 32-bit x86.
 struct alignas(8) QueryResult {
-  uint64_t timestamp = 0;
-  uint64_t available = 0;
+  uint64_t timestamp{0};
+  uint64_t available{0};
 };
 static_assert(sizeof(QueryResult) == 2 * sizeof(uint64_t));
 

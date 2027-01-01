@@ -93,7 +93,7 @@ class VulkanImageView final {
   }
 
  public:
-  const VulkanContext* ctx = nullptr;
+  const VulkanContext* ctx{nullptr};
   VkImageView vkImageView = VK_NULL_HANDLE;
   VkImageAspectFlags aspectMask = 0;
 

@@ -15,7 +15,7 @@ namespace igl::vulkan {
 
 ShaderModule::ShaderModule(ShaderModuleInfo info,
                            std::shared_ptr<VulkanShaderModule> shaderModule) :
-  IShaderModule(std::move(info)), module_(std::move(shaderModule)) {
+  IShaderModule(std::move(info)), module_{std::move(shaderModule)} {
   IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_CREATE);
   IGL_DEBUG_ASSERT(module_);
 }

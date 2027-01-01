@@ -22,8 +22,6 @@ namespace igl::tests {
 
 class VulkanPipelineBuilderTest : public ::testing::Test {
  public:
-  VulkanPipelineBuilderTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     iglDev_ = util::createTestDevice();

@@ -22,15 +22,15 @@ class VulkanContext;
 
 struct VulkanImageCreateInfo {
   VkImageUsageFlags usageFlags = 0;
-  bool isExternallyManaged = true;
+  bool isExternallyManaged{true};
   VkExtent3D extent = VkExtent3D{.width = 0, .height = 0, .depth = 0};
   VkImageType type = VK_IMAGE_TYPE_MAX_ENUM;
   VkFormat imageFormat = VK_FORMAT_UNDEFINED;
-  uint32_t mipLevels = 1;
-  uint32_t arrayLayers = 1;
+  uint32_t mipLevels{1};
+  uint32_t arrayLayers{1};
   VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
-  bool isImported = false;
-  bool isSrgbMutableFormat = false;
+  bool isImported{false};
+  bool isSrgbMutableFormat{false};
 };
 
 /// Selects the memory type for an imported `AHardwareBuffer`: one of the types `allowedTypeBits`
@@ -321,7 +321,7 @@ class VulkanImage final {
   static constexpr uint8_t kMaxImagePlanes = 3;
 
   // NOLINTNEXTLINE(readability-identifier-naming)
-  const VulkanContext* ctx_ = nullptr;
+  const VulkanContext* ctx_{nullptr};
   VkPhysicalDevice physicalDevice_ = VK_NULL_HANDLE;
   VkDevice device_ = VK_NULL_HANDLE;
   // NOLINTNEXTLINE(readability-identifier-naming)
@@ -332,22 +332,22 @@ class VulkanImage final {
   VkDeviceMemory vkMemory_[kMaxImagePlanes] = {VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE};
   VmaAllocation vmaAllocation_ = VK_NULL_HANDLE;
   VkFormatProperties formatProperties_{};
-  void* mappedPtr_ = nullptr;
-  bool isExternallyManaged_ = false;
+  void* mappedPtr_{nullptr};
+  bool isExternallyManaged_{false};
   VkExtent3D extent_ = {.width = 0, .height = 0, .depth = 0};
   VkImageType type_ = VK_IMAGE_TYPE_MAX_ENUM;
   VkFormat imageFormat_ = VK_FORMAT_UNDEFINED;
-  uint32_t mipLevels_ = 1;
-  uint32_t arrayLayers_ = 1;
+  uint32_t mipLevels_{1};
+  uint32_t arrayLayers_{1};
   VkSampleCountFlagBits samples_ = VK_SAMPLE_COUNT_1_BIT;
-  bool isDepthFormat_ = false;
-  bool isStencilFormat_ = false;
+  bool isDepthFormat_{false};
+  bool isStencilFormat_{false};
   // NOLINTNEXTLINE(readability-identifier-naming)
-  bool isDepthOrStencilFormat_ = false;
+  bool isDepthOrStencilFormat_{false};
   VkDeviceSize allocatedSize = 0;
   // NOLINTNEXTLINE(readability-identifier-naming)
   mutable VkImageLayout imageLayout_ = VK_IMAGE_LAYOUT_UNDEFINED; // current image layout
-  bool isImported_ = false;
+  bool isImported_{false};
   // @fb-only
   // NOLINTNEXTLINE(readability-identifier-naming)
   mutable bool isForeignQueueManaged_ = false;
@@ -356,16 +356,16 @@ class VulkanImage final {
   // @fb-only
   // NOLINTNEXTLINE(readability-identifier-naming)
   mutable VkImageLayout foreignImageLayout_ = VK_IMAGE_LAYOUT_UNDEFINED;
-  bool isExported_ = false;
-  bool isCubemap_ = false;
+  bool isExported_{false};
+  bool isCubemap_{false};
   // True when the VkImage was created UNORM with VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT and a
   // requested VkImageFormatListCreateInfo constraining views to exactly {UNORM, sRGB}, or when a
   // wrapped VkImage was explicitly marked as having the same externally-enforced shape.
   // NOLINTNEXTLINE(readability-identifier-naming)
-  bool isSrgbMutableFormat_ = false;
-  void* exportedMemoryHandle_ = nullptr; // windows handle
-  int exportedFd_ = -1; // linux fd
-  uint32_t extendedFormat_ = 0; // defined by VkAndroidHardwareBufferFormatPropertiesANDROID
+  bool isSrgbMutableFormat_{false};
+  void* exportedMemoryHandle_{nullptr}; // windows handle
+  int exportedFd_{-1}; // linux fd
+  uint32_t extendedFormat_{0}; // defined by VkAndroidHardwareBufferFormatPropertiesANDROID
   // NOLINTNEXTLINE(readability-identifier-naming)
   VkSamplerYcbcrConversionCreateInfo samplerYcbcrConversionCreateInfo_ = {};
   // Non-owning reference to a context-cached conversion for Android external-format AHB images.
@@ -382,7 +382,7 @@ class VulkanImage final {
   void failInit(VkResult result);
 
   VkImageTiling tiling_ = VK_IMAGE_TILING_OPTIMAL;
-  bool isCoherentMemory_ = false;
+  bool isCoherentMemory_{false};
   VkResult initResult_ = VK_SUCCESS;
 
 #if IGL_PLATFORM_WINDOWS || IGL_PLATFORM_LINUX || IGL_PLATFORM_ANDROID

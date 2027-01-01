@@ -32,7 +32,7 @@ struct ReusableCommandBufferDesc {
   /// the reusable command buffer. If true, PlatformDevice::executeCommands() records the recording
   /// into another command buffer, which runs it when it is submitted; that command buffer begins
   /// and ends the render passes of the recording, which therefore cannot have subpasses.
-  bool executeInCommandBuffer = false;
+  bool executeInCommandBuffer{false};
 };
 
 /// @brief Implements the igl::IPlatformDevice interface

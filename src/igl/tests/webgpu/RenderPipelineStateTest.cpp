@@ -283,7 +283,7 @@ class WebGPURenderPipelineStateTest : public ::testing::Test {
   }
 
   std::shared_ptr<IDevice> device_;
-  webgpu::Device* webgpuDevice_ = nullptr;
+  webgpu::Device* webgpuDevice_{nullptr};
   std::shared_ptr<IVertexInputState> vertexInput_;
 };
 

@@ -45,7 +45,7 @@ class VulkanSwapchainExtendedTest : public ::testing::Test {
 
  protected:
   std::shared_ptr<IDevice> device_;
-  vulkan::VulkanContext* context_ = nullptr;
+  vulkan::VulkanContext* context_{nullptr};
 };
 
 TEST_F(VulkanSwapchainExtendedTest, SwapchainFormat) {

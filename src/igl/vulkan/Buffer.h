@@ -61,12 +61,12 @@ class Buffer final : public IBuffer {
  private:
   const Device& device_;
   BufferDesc desc_;
-  bool isRingBuffer_ = false;
+  bool isRingBuffer_{false};
   uint32_t previousBufferIndex_ = UINT32_MAX;
   std::unique_ptr<std::unique_ptr<VulkanBuffer>[]> buffers_;
   std::unique_ptr<uint8_t[]> localData_;
   std::unique_ptr<BufferRange[]> bufferPatches_;
-  uint32_t bufferCount_ = 0;
+  uint32_t bufferCount_{0};
 
   Result create(const BufferDesc& desc);
 

@@ -27,7 +27,7 @@ class TriangleRenderer final {
   [[nodiscard]] ICommandQueue& getQueue() const;
 
  private:
-  IDevice* device_ = nullptr;
+  IDevice* device_{nullptr};
   std::shared_ptr<ICommandQueue> queue_;
   std::shared_ptr<IRenderPipelineState> pipeline_;
 };
