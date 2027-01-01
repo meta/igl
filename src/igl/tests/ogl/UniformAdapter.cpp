@@ -27,8 +27,6 @@ namespace igl::tests {
 //
 class UniformAdapterOGLTest : public ::testing::Test {
  public:
-  UniformAdapterOGLTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     util::createDeviceAndQueue(iglDev_, cmdQueue_);
@@ -43,7 +41,7 @@ class UniformAdapterOGLTest : public ::testing::Test {
  protected:
   std::shared_ptr<IDevice> iglDev_;
   std::shared_ptr<ICommandQueue> cmdQueue_;
-  opengl::IContext* context_ = nullptr;
+  opengl::IContext* context_{nullptr};
 };
 
 //

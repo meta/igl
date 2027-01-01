@@ -33,10 +33,10 @@ glm::vec<L, T, Q> convertLinearToSRGB(const glm::vec<L, T, Q>& linearColor,
  * compressed using the sRGB transfer function and the alpha is linear.
  */
 struct SRgbColor {
-  uint8_t r{};
-  uint8_t g{};
-  uint8_t b{};
-  uint8_t a{};
+  uint8_t r{0};
+  uint8_t g{0};
+  uint8_t b{0};
+  uint8_t a{0};
 
   /**
    * @brief Constructor ingesting red, green, blue. alpha is assumed to be 255.
@@ -48,7 +48,7 @@ struct SRgbColor {
    * @param blue - blue channel
    */
   constexpr SRgbColor(uint8_t red, uint8_t green, uint8_t blue) :
-    r(red), g(green), b(blue), a(255) {}
+    r{red}, g{green}, b{blue}, a{255} {}
 
   /**
    * @brief Constructor ingesting red, green, blue, alpha.
@@ -61,7 +61,7 @@ struct SRgbColor {
    * @param alpha - alpha channel
    */
   constexpr SRgbColor(uint8_t red, uint8_t green, uint8_t blue, uint8_t alpha) :
-    r(red), g(green), b(blue), a(alpha) {}
+    r{red}, g{green}, b{blue}, a{alpha} {}
 
   /**
    * @brief Constructor ingesting red, green, blue, alpha.

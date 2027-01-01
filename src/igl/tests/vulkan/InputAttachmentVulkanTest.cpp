@@ -20,8 +20,6 @@ namespace igl::tests {
 
 class InputAttachmentVulkanTest : public ::testing::Test {
  public:
-  InputAttachmentVulkanTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     iglDev_ = util::createTestDevice();

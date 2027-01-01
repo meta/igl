@@ -24,8 +24,6 @@ namespace igl::tests {
 
 class FramebufferVulkanTest : public ::testing::Test {
  public:
-  FramebufferVulkanTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     iglDev_ = util::createTestDevice();

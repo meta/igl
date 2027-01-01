@@ -30,8 +30,6 @@ namespace igl::tests {
 
 class ResourcesBinderTest : public ::testing::Test {
  public:
-  ResourcesBinderTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     iglDev_ = util::createTestDevice();

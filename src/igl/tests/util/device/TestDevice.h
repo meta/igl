@@ -48,7 +48,7 @@ namespace igl::tests::util::device {
 
 struct TestDeviceConfig {
   std::optional<BackendVersion> requestedOpenGLBackendVersion{};
-  bool enableVulkanValidationLayers = true;
+  bool enableVulkanValidationLayers{true};
 
   // @fb-only
   // @fb-only

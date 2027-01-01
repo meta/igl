@@ -49,8 +49,6 @@ namespace igl::tests {
 
 class DeviceVulkanTest : public ::testing::Test {
  public:
-  DeviceVulkanTest() = default;
-
   // Set up common resources. This will create a device
   void SetUp() override {
     // Turn off debug break so unit tests can run

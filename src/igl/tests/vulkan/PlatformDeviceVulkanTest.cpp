@@ -27,7 +27,7 @@ struct FakeVulkan {
   VkResult waitForFencesResult = VK_SUCCESS;
   VkResult getFenceFdResult = VK_SUCCESS;
   int fenceFd{-1};
-  uint32_t numGetFenceFdCalls{};
+  uint32_t numGetFenceFdCalls{0};
   VkFence exportedFence = VK_NULL_HANDLE;
   VkExternalFenceHandleTypeFlagBits exportedHandleType{};
 };

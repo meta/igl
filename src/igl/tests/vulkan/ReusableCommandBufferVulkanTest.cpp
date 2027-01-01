@@ -208,11 +208,11 @@ class CommandBufferFailure {
     PFN_vkAllocateCommandBuffers allocate = nullptr;
     PFN_vkBeginCommandBuffer begin = nullptr;
     PFN_vkEndCommandBuffer end = nullptr;
-    Call call = Call::Allocate;
-    uint32_t numCallsLeft = 0;
+    Call call{Call::Allocate};
+    uint32_t numCallsLeft{0};
     std::array<VkCommandBuffer, 64> allocated = {};
-    uint32_t numAllocated = 0;
-    bool isInScope = false;
+    uint32_t numAllocated{0};
+    bool isInScope{false};
   };
 
   static State& state() {
@@ -274,7 +274,7 @@ class CommandBufferFailure {
 // The debug aborts that the current test expects in a function whose name contains `func`
 struct ExpectedDebugAborts {
   const char* IGL_NULLABLE func = nullptr;
-  uint32_t count = 0;
+  uint32_t count{0};
 };
 
 ExpectedDebugAborts& expectedDebugAborts() {
@@ -342,8 +342,8 @@ class PoolDestructions {
   struct State {
     PFN_vkDestroyCommandPool destroyCommandPool = nullptr;
     PFN_vkDestroyDescriptorPool destroyDescriptorPool = nullptr;
-    uint32_t numCommandPools = 0;
-    uint32_t numDescriptorPools = 0;
+    uint32_t numCommandPools{0};
+    uint32_t numDescriptorPools{0};
   };
 
   static State& state() {
@@ -474,7 +474,7 @@ class HostGate {
   std::shared_ptr<IBuffer> buffer_;
   VkCommandPool commandPool_ = VK_NULL_HANDLE;
   VkCommandBuffer cmdBuf_ = VK_NULL_HANDLE;
-  bool isClosed_ = false;
+  bool isClosed_{false};
 };
 
 } // namespace

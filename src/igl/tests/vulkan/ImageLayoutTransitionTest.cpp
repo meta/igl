@@ -21,8 +21,6 @@ namespace igl::tests {
 
 class ImageLayoutTransitionTest : public ::testing::Test {
  public:
-  ImageLayoutTransitionTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     iglDev_ = util::createTestDevice();

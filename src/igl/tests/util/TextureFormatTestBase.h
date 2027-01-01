@@ -20,8 +20,6 @@ namespace igl::tests::util {
 class TextureFormatTestBase : public ::testing::Test {
  private:
  public:
-  TextureFormatTestBase() = default;
-
   void SetUp() override;
   void TearDown() override {}
 
@@ -56,7 +54,7 @@ class TextureFormatTestBase : public ::testing::Test {
   std::shared_ptr<ISamplerState> nearestSampler_;
   std::shared_ptr<ISamplerState> linearSampler_;
   RenderPipelineDesc renderPipelineDesc_;
-  size_t textureUnit_ = 0;
+  size_t textureUnit_{0};
 };
 
 } // namespace igl::tests::util

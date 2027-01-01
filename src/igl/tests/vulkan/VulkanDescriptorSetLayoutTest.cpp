@@ -20,8 +20,6 @@ namespace igl::tests {
 
 class VulkanDescriptorSetLayoutTest : public ::testing::Test {
  public:
-  VulkanDescriptorSetLayoutTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     iglDev_ = util::createTestDevice();

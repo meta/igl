@@ -23,8 +23,6 @@ namespace igl::tests {
 //
 class VertexArrayObjectOGLTest : public ::testing::Test {
  public:
-  VertexArrayObjectOGLTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     util::createDeviceAndQueue(iglDev_, cmdQueue_);
@@ -39,7 +37,7 @@ class VertexArrayObjectOGLTest : public ::testing::Test {
  protected:
   std::shared_ptr<IDevice> iglDev_;
   std::shared_ptr<ICommandQueue> cmdQueue_;
-  opengl::IContext* context_ = nullptr;
+  opengl::IContext* context_{nullptr};
 };
 
 //

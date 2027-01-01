@@ -166,7 +166,7 @@ struct FaultState {
   // is torn down first thing: what the failing creation destroyed before any teardown.
   std::array<std::atomic<uint32_t>, kCountedCount> countedAtTeardown{};
   std::atomic<bool> teardownSeen{false};
-  bool live = false;
+  bool live{false};
 };
 
 FaultState gFault;

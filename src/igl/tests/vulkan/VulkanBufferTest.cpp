@@ -61,8 +61,6 @@ class InvalidBufferAbortObserver {
 
 class VulkanBufferTest : public ::testing::Test {
  public:
-  VulkanBufferTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     iglDev_ = util::createTestDevice();

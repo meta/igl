@@ -18,8 +18,6 @@ namespace igl::tests {
 
 class TextureVulkanTest : public ::testing::Test {
  public:
-  TextureVulkanTest() = default;
-
   // Set up common resources. This will create a device
   void SetUp() override {
     // Turn off debug break so unit tests can run

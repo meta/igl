@@ -23,8 +23,6 @@ namespace igl::tests {
 //
 class ViewTextureTargetOGLTest : public ::testing::Test {
  public:
-  ViewTextureTargetOGLTest() = default;
-
   void SetUp() override {
     // Turn off debug breaks, only use in debug mode
     setDebugBreakEnabled(false);
@@ -39,7 +37,7 @@ class ViewTextureTargetOGLTest : public ::testing::Test {
 
   // Member variables
  protected:
-  opengl::IContext* context_{};
+  opengl::IContext* context_{nullptr};
   std::shared_ptr<IDevice> device_;
 };
 

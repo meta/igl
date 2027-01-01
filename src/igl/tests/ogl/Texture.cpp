@@ -30,7 +30,7 @@ struct TextureFormatData {
   GLuint glTexInternalFormat = 0x0000;
   GLuint glTexFormat = 0x0000;
   GLuint glTexType = 0x0000;
-  TextureFormat texFormatOutput = TextureFormat::Invalid;
+  TextureFormat texFormatOutput{TextureFormat::Invalid};
 };
 
 //
@@ -42,8 +42,6 @@ struct TextureFormatData {
 class TextureOGLTest : public ::testing::Test {
  private:
  public:
-  TextureOGLTest() = default;
-
   void SetUp() override {
     // Turn off debug break so unit tests can run
     setDebugBreakEnabled(false);
@@ -56,7 +54,7 @@ class TextureOGLTest : public ::testing::Test {
 
   // Member variables
  protected:
-  opengl::IContext* context_{};
+  opengl::IContext* context_{nullptr};
   std::shared_ptr<IDevice> device_;
 };
 

@@ -39,8 +39,6 @@ namespace igl::tests {
 class TextureBufferBaseOGLTest : public ::testing::Test {
  private:
  public:
-  TextureBufferBaseOGLTest() = default;
-
   void SetUp() override {
     // Turn off debug breaks, only use in debug mode
     setDebugBreakEnabled(false);
@@ -55,7 +53,7 @@ class TextureBufferBaseOGLTest : public ::testing::Test {
 
   // Member variables
  protected:
-  opengl::IContext* context_{};
+  opengl::IContext* context_{nullptr};
   std::shared_ptr<IDevice> device_;
 };
 
@@ -86,7 +84,7 @@ class TextureBufferBaseMock : public opengl::TextureBufferBase {
     type = formatGL.type;
     return result;
   }
-  uint32_t numSamples = 1;
+  uint32_t numSamples{1};
 };
 
 //

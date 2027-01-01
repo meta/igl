@@ -22,8 +22,6 @@ namespace igl::tests {
 
 class RenderCommandEncoderVulkanTest : public ::testing::Test {
  public:
-  RenderCommandEncoderVulkanTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     iglDev_ = util::createTestDevice();

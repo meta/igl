@@ -21,8 +21,6 @@ namespace igl::tests {
 //
 class Texture3DOGLTest : public ::testing::Test {
  public:
-  Texture3DOGLTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     util::createDeviceAndQueue(iglDev_, cmdQueue_);
@@ -37,7 +35,7 @@ class Texture3DOGLTest : public ::testing::Test {
  protected:
   std::shared_ptr<IDevice> iglDev_;
   std::shared_ptr<ICommandQueue> cmdQueue_;
-  opengl::IContext* context_ = nullptr;
+  opengl::IContext* context_{nullptr};
 };
 
 //
