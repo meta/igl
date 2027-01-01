@@ -16,8 +16,8 @@ namespace igl::webgpu {
 
 struct TimestampQuerySet::Readback {
   Handle<WGPUBuffer> buffer;
-  uint32_t count = 0;
-  bool completed = false;
+  uint32_t count{0};
+  bool completed{false};
   std::vector<uint64_t> timestamps;
 };
 
@@ -60,7 +60,7 @@ std::unique_ptr<TimestampQuerySet> TimestampQuerySet::create(WebGPUContext& ctx,
 TimestampQuerySet::TimestampQuerySet(WebGPUContext& ctx,
                                      uint32_t count,
                                      Handle<WGPUQuerySet> querySet) :
-  ctx_(ctx), count_(count), querySet_(std::move(querySet)) {
+  ctx_(ctx), count_{count}, querySet_(std::move(querySet)) {
   const WGPUBufferDescriptor desc = {
       .nextInChain = nullptr,
       .label = toWGPUStringView("igl.webgpu.timestamps.resolve"),

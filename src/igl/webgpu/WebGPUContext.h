@@ -58,14 +58,14 @@ struct WebGPUContextDesc {
   /// Device creation fails when the adapter lacks any of these.
   std::vector<WGPUFeatureName> requiredFeatures;
   /// Also enable each of getOptionalFeatures() that the adapter offers.
-  bool requestOptionalFeatures = true;
+  bool requestOptionalFeatures{true};
   /// Request the adapter's limits instead of the spec defaults. Off by default so every lane runs
   /// against portable limits.
-  bool requestAdapterLimits = false;
+  bool requestAdapterLimits{false};
   /// Native builds: full-resolution timestamp queries (Dawn quantizes them otherwise, like
   /// browsers do). Ignored in the browser.
-  bool highResolutionTimestamps = true;
-  ErrorMode errorMode = ErrorMode::Default;
+  bool highResolutionTimestamps{true};
+  ErrorMode errorMode{ErrorMode::Default};
   std::string debugName = "igl.webgpu";
 };
 
@@ -223,7 +223,7 @@ class WebGPUContext final {
     std::atomic<uint32_t> uncapturedErrorCount = 0;
     std::mutex latchedErrorsMutex;
     std::vector<Result> latchedErrors;
-    size_t loggedLatchedErrorCount = 0;
+    size_t loggedLatchedErrorCount{0};
 
     void latch(Result error);
   };
@@ -261,12 +261,12 @@ class WebGPUContext final {
   mutable std::unique_ptr<DepthUploader> depthUploader_;
   mutable std::unique_ptr<MipmapGenerator> mipmapGenerator_;
 
-  bool hasTimedWaitAny_ = false;
-  bool suspensionAllowed_ = true;
-  ErrorMode errorMode_ = ErrorMode::Sync;
+  bool hasTimedWaitAny_{false};
+  bool suspensionAllowed_{true};
+  ErrorMode errorMode_{ErrorMode::Sync};
   WGPUBackendType adapterBackendType_ = WGPUBackendType_Undefined;
   WGPUAdapterType adapterType_ = WGPUAdapterType_Unknown;
-  uint32_t vendorId_ = 0;
+  uint32_t vendorId_{0};
   std::string adapterName_;
   std::string adapterVendor_;
 };

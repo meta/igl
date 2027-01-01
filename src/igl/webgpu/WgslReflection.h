@@ -40,35 +40,35 @@ struct WgslStructMember {
   std::string name;
   /// The member type as written, with aliases resolved.
   std::string type;
-  uint32_t offset = 0;
-  uint32_t size = 0;
-  uint32_t align = 0;
+  uint32_t offset{0};
+  uint32_t size{0};
+  uint32_t align{0};
   /// IGL type of a scalar/vector/matrix member or of the elements of an array member.
-  UniformType uniformType = UniformType::Invalid;
+  UniformType uniformType{UniformType::Invalid};
   /// Element count of an array member (0 for a runtime-sized array), 1 otherwise.
-  uint32_t arrayLength = 1;
-  uint32_t arrayStride = 0;
+  uint32_t arrayLength{1};
+  uint32_t arrayStride{0};
 };
 
 struct WgslStruct {
   std::string name;
   std::vector<WgslStructMember> members;
-  uint32_t size = 0;
-  uint32_t align = 0;
+  uint32_t size{0};
+  uint32_t align{0};
 };
 
 struct WgslBinding {
   std::string name;
-  uint32_t group = 0;
-  uint32_t binding = 0;
-  WgslBindingKind kind = WgslBindingKind::UniformBuffer;
+  uint32_t group{0};
+  uint32_t binding{0};
+  WgslBindingKind kind{WgslBindingKind::UniformBuffer};
   /// Buffers: the store type as written (a struct name for structured buffers).
   std::string type;
   /// Buffers: size of the store type; a trailing runtime-sized array counts one element.
-  uint32_t bufferSize = 0;
+  uint32_t bufferSize{0};
   /// Textures.
   WGPUTextureViewDimension viewDimension = WGPUTextureViewDimension_Undefined;
-  WgslSampledType sampledType = WgslSampledType::Float;
+  WgslSampledType sampledType{WgslSampledType::Float};
   /// Storage textures.
   WGPUTextureFormat storageFormat = WGPUTextureFormat_Undefined;
   WGPUStorageTextureAccess storageAccess = WGPUStorageTextureAccess_Undefined;
@@ -76,7 +76,7 @@ struct WgslBinding {
 
 struct WgslEntryPoint {
   std::string name;
-  ShaderStage stage = ShaderStage::Vertex;
+  ShaderStage stage{ShaderStage::Vertex};
   /// 0 for dimensions WGSL computes from override expressions.
   std::array<uint32_t, 3> workgroupSize = {0, 0, 0};
 };

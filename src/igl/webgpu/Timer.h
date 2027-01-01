@@ -52,7 +52,7 @@ class Timer final : public ITimer {
   explicit Timer(std::unique_ptr<TimestampQuerySet> queries);
 
   std::unique_ptr<TimestampQuerySet> queries_;
-  uint32_t numPasses_ = 0;
+  uint32_t numPasses_{0};
 };
 
 } // namespace igl::webgpu

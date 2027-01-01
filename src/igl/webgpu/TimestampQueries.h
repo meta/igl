@@ -60,7 +60,7 @@ class TimestampQueries final : public ITimestampQueries {
 
   std::unique_ptr<TimestampQuerySet> queries_;
   const uint32_t maxTimestamps_;
-  uint32_t count_ = 0;
+  uint32_t count_{0};
 };
 
 } // namespace igl::webgpu

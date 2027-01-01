@@ -28,7 +28,7 @@ std::shared_ptr<TimestampQueries> TimestampQueries::create(WebGPUContext& ctx,
 
 TimestampQueries::TimestampQueries(std::unique_ptr<TimestampQuerySet> queries,
                                    uint32_t maxTimestamps) :
-  queries_(std::move(queries)), maxTimestamps_(maxTimestamps) {}
+  queries_{std::move(queries)}, maxTimestamps_{maxTimestamps} {}
 
 TimestampQueries::~TimestampQueries() = default;
 
