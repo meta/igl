@@ -32,8 +32,8 @@ class FakeBackend : public PresentationRateController::Backend {
 
   PresentationRateCapabilities capabilities;
   Result applyResult;
-  float grantHz = 0.0f;
-  int applyCount = 0;
+  float grantHz{0.0f};
+  int applyCount{0};
   PresentationRateRequest lastRequest;
 };
 

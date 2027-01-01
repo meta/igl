@@ -16,12 +16,12 @@ using PassthroughGetter = std::function<bool()>;
 
 struct AppParams {
   DepthParams depthParams;
-  bool exitRequested = false;
-  float sizeX = 1.f;
-  float sizeY = 1.f;
+  bool exitRequested{false};
+  float sizeX{1.f};
+  float sizeY{1.f};
   QuadLayerParamsGetter quadLayerParamsGetter;
   PassthroughGetter passthroughGetter;
-  float passthroughOpacity = 1.0f;
-  bool useMaxRenderResolution = false;
+  float passthroughOpacity{1.0f};
+  bool useMaxRenderResolution{false};
 };
 } // namespace igl::shell

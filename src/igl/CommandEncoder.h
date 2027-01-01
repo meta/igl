@@ -34,7 +34,7 @@ struct Dependencies {
   // Bit i corresponds to buffers[i] in this Dependencies node. A set bit marks a host write,
   // allowing explicit backends to use HOST_WRITE as the barrier source. Bits at or above
   // kIglMaxBufferDependencies and entries after the first null buffer are ignored.
-  uint32_t hostWriteBufferMask = 0;
+  uint32_t hostWriteBufferMask{0};
   const Dependencies* IGL_NULLABLE next = nullptr; // optional extra dependencies
 };
 
@@ -53,14 +53,14 @@ struct BindGroupBufferDesc {
   size_t offset[IGL_UNIFORM_BLOCKS_BINDING_MAX] = {};
   size_t size[IGL_UNIFORM_BLOCKS_BINDING_MAX] = {}; // 0 means the remaining size from `offset` to
                                                     // the end of the buffer
-  uint32_t isDynamicBufferMask = 0; // one bit per each buffer
+  uint32_t isDynamicBufferMask{0}; // one bit per each buffer
   std::string debugName;
 };
 
 class ICommandEncoder {
  public:
   explicit ICommandEncoder(std::shared_ptr<ICommandBuffer> commandBuffer) :
-    commandBuffer_(std::move(commandBuffer)) {}
+    commandBuffer_{std::move(commandBuffer)} {}
 
   virtual ~ICommandEncoder() = default;
 

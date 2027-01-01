@@ -41,7 +41,7 @@ struct FramebufferDesc {
 
   std::string debugName;
 
-  FramebufferMode mode = FramebufferMode::Mono;
+  FramebufferMode mode{FramebufferMode::Mono};
 };
 
 /**

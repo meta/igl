@@ -23,13 +23,13 @@ enum class LayerBlendMode : uint8_t {
 struct QuadLayerInfo {
   glm::vec3 position{0.0f, 0.0f, 0.0f};
   glm::vec2 size{1.0f, 1.0f};
-  LayerBlendMode blendMode = LayerBlendMode::Opaque;
-  uint32_t imageWidth = 1024;
-  uint32_t imageHeight = 1024;
-  BlendFactor customSrcRGBBlendFactor = BlendFactor::One;
-  BlendFactor customSrcAlphaBlendFactor = BlendFactor::One;
-  BlendFactor customDstRGBBlendFactor = BlendFactor::Zero;
-  BlendFactor customDstAlphaBlendFactor = BlendFactor::Zero;
+  LayerBlendMode blendMode{LayerBlendMode::Opaque};
+  uint32_t imageWidth{1024};
+  uint32_t imageHeight{1024};
+  BlendFactor customSrcRGBBlendFactor{BlendFactor::One};
+  BlendFactor customSrcAlphaBlendFactor{BlendFactor::One};
+  BlendFactor customDstRGBBlendFactor{BlendFactor::Zero};
+  BlendFactor customDstAlphaBlendFactor{BlendFactor::Zero};
 };
 
 struct QuadLayerParams {

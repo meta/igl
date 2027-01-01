@@ -48,8 +48,8 @@ class DisplayLinkRatePacer {
   /// Both callback thread only. The divisor is compared here rather than reset from
   /// setRefreshesPerFrame(), because the counter belongs to this thread and the setter
   /// runs on another one.
-  int refreshesSinceRender_ = 0;
-  int lastRefreshesPerFrame_ = 1;
+  int refreshesSinceRender_{0};
+  int lastRefreshesPerFrame_{1};
 };
 
 /// Presentation-rate backend for a CVDisplayLink-driven loop paced by `pacer`.

@@ -64,57 +64,57 @@ struct SamplerStateDesc {
   /**
    * @brief The filtering option to use when a texel is smaller than a fragment.
    */
-  SamplerMinMagFilter minFilter = SamplerMinMagFilter::Nearest;
+  SamplerMinMagFilter minFilter{SamplerMinMagFilter::Nearest};
   /**
    * @brief The filtering option to use when a texel is larger than a fragment.
    */
-  SamplerMinMagFilter magFilter = SamplerMinMagFilter::Nearest;
+  SamplerMinMagFilter magFilter{SamplerMinMagFilter::Nearest};
   /**
    * @brief The filtering option to use between mipmap levels.
    */
-  SamplerMipFilter mipFilter = SamplerMipFilter::Disabled;
+  SamplerMipFilter mipFilter{SamplerMipFilter::Disabled};
   /**
    * @brief The sampling address mode to use for the U texture coordinate.
    */
-  SamplerAddressMode addressModeU = SamplerAddressMode::Repeat;
+  SamplerAddressMode addressModeU{SamplerAddressMode::Repeat};
   /**
    * @brief The sampling address mode to use for the V texture coordinate.
    */
-  SamplerAddressMode addressModeV = SamplerAddressMode::Repeat;
+  SamplerAddressMode addressModeV{SamplerAddressMode::Repeat};
   /**
    * @brief The sampling address mode to use for the W texture coordinate.
    */
-  SamplerAddressMode addressModeW = SamplerAddressMode::Repeat;
+  SamplerAddressMode addressModeW{SamplerAddressMode::Repeat};
   /**
    * @brief The depth comparison to use when comparing samples from a depth texture.
    */
-  CompareFunction depthCompareFunction = CompareFunction::LessEqual;
+  CompareFunction depthCompareFunction{CompareFunction::LessEqual};
   /**
    * @brief The minimum mipmap level to use when sampling a texture.
    *
    * The valid range is [0, 15]
    */
-  uint8_t mipLodMin = 0;
+  uint8_t mipLodMin{0};
   /**
    * @brief The maximum mipmap level to use when sampling a texture.
    *
    * The valid range is [mipLodMin, 15]
    */
-  uint8_t mipLodMax = 15;
+  uint8_t mipLodMax{15};
   /**
    * @brief The maximum number of samples that can be taken from a texture to improve the quality of
    * the sampled result.
    *
    * The valid range is [1, 16]
    */
-  uint8_t maxAnisotropic = 1;
+  uint8_t maxAnisotropic{1};
   /**
    * @brief Whether or not depth comparison is enabled.
    *
    * If true, the depthCompareFunction will be configured in the sampler state.
    * If false, the depthCompareFunction will be disabled.
    */
-  bool depthCompareEnabled = false;
+  bool depthCompareEnabled{false};
 
   /**
    * @brief A user-readable debug name associated with this sampler.
@@ -122,7 +122,7 @@ struct SamplerStateDesc {
    */
   std::string debugName;
 
-  TextureFormat yuvFormat = TextureFormat::Invalid;
+  TextureFormat yuvFormat{TextureFormat::Invalid};
 
   /**
    * @brief Creates a new SamplerStateDesc instance set up for linearly interpolating within mipmap

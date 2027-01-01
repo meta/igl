@@ -16,22 +16,22 @@ namespace igl::shell {
 
 /// @brief Stores min/max render time data when circular buffer overflows
 struct RenderTimeOverflowRecord {
-  double minRenderTimeMs = std::numeric_limits<double>::max();
-  double maxRenderTimeMs = 0.0;
-  size_t sampleCount = 0;
+  double minRenderTimeMs{std::numeric_limits<double>::max()};
+  double maxRenderTimeMs{0.0};
+  size_t sampleCount{0};
 };
 
 /// @brief Statistics computed from render time samples
 struct RenderTimeStats {
-  double minRenderTimeMs = std::numeric_limits<double>::max();
-  double maxRenderTimeMs = 0.0;
-  double avgRenderTimeMs = 0.0;
-  double minFps = 0.0;
-  double maxFps = 0.0;
-  double avgFps = 0.0;
-  size_t totalSamples = 0;
-  bool hasHiccup = false;
-  double hiccupThresholdMs = 0.0;
+  double minRenderTimeMs{std::numeric_limits<double>::max()};
+  double maxRenderTimeMs{0.0};
+  double avgRenderTimeMs{0.0};
+  double minFps{0.0};
+  double maxFps{0.0};
+  double avgFps{0.0};
+  size_t totalSamples{0};
+  bool hasHiccup{false};
+  double hiccupThresholdMs{0.0};
 };
 
 /// @brief Tracks render times and provides benchmark statistics for IGL shell
@@ -113,23 +113,23 @@ class BenchmarkTracker {
   [[nodiscard]] RenderTimeStats computeStatsFromBuffer(const std::vector<double>& buffer) const;
 
   std::vector<double> circularBuffer_;
-  size_t bufferIndex_ = 0;
-  size_t bufferCount_ = 0; // Actual number of samples in buffer
+  size_t bufferIndex_{0};
+  size_t bufferCount_{0}; // Actual number of samples in buffer
   size_t bufferCapacity_;
 
   std::vector<RenderTimeOverflowRecord> overflowRecords_;
 
-  double runningSum_ = 0.0;
-  size_t totalSampleCount_ = 0;
+  double runningSum_{0.0};
+  size_t totalSampleCount_{0};
 
-  double hiccupMultiplier_ = kDefaultHiccupMultiplier;
-  bool lastFrameWasHiccup_ = false;
-  double lastRenderTimeMs_ = 0.0;
+  double hiccupMultiplier_{kDefaultHiccupMultiplier};
+  bool lastFrameWasHiccup_{false};
+  double lastRenderTimeMs_{0.0};
 
   std::chrono::steady_clock::time_point startTime_;
   std::chrono::steady_clock::time_point lastReportTime_;
-  size_t reportIntervalMs_ = kDefaultReportIntervalMs;
-  size_t benchmarkDurationMs_ = kDefaultBenchmarkDurationMs;
+  size_t reportIntervalMs_{kDefaultReportIntervalMs};
+  size_t benchmarkDurationMs_{kDefaultBenchmarkDurationMs};
 };
 
 /// @brief Generates a formatted log string for benchmark statistics

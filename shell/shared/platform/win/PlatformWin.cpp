@@ -13,7 +13,7 @@
 
 namespace igl::shell {
 
-PlatformWin::PlatformWin(std::shared_ptr<IDevice> device) : device_(std::move(device)) {
+PlatformWin::PlatformWin(std::shared_ptr<IDevice> device) : device_{std::move(device)} {
   fileLoader_ = std::make_unique<FileLoaderWin>();
   imageLoader_ = std::make_unique<ImageLoader>(*fileLoader_);
   imageWriter_ = std::make_unique<ImageWriterWin>();

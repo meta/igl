@@ -79,11 +79,11 @@ enum class ShaderOptimization : uint8_t {
 struct ShaderCompilerOptions {
   /** @brief Enable optimizations for floating-point arithmetic that may violate the IEEE 754
    * standard. */
-  bool fastMathEnabled = true;
+  bool fastMathEnabled{true};
 
   /** @brief Selects the shader optimization strategy. Defaults to `ShaderOptimization::Default`,
    * which preserves IGL's historical behavior so existing clients are unaffected. */
-  ShaderOptimization optimization = ShaderOptimization::Default;
+  ShaderOptimization optimization{ShaderOptimization::Default};
 
   bool operator==(const ShaderCompilerOptions& other) const;
   bool operator!=(const ShaderCompilerOptions& other) const;
@@ -96,8 +96,8 @@ struct FunctionConstantValues {
   /// `type == ConstantValueType::Invalid` marks the slot as unused. Each entry's bytes live
   /// in `data_` at `[offset, offset + getConstantValueSize(type))`.
   struct Entry {
-    ConstantValueType type = ConstantValueType::Invalid;
-    uint32_t offset = 0; // byte offset into `data_`
+    ConstantValueType type{ConstantValueType::Invalid};
+    uint32_t offset{0}; // byte offset into `data_`
   };
 
   /**
@@ -141,7 +141,7 @@ static_assert(std::is_trivially_copyable_v<FunctionConstantValues::Entry>);
  */
 struct ShaderModuleInfo {
   /** @brief The module's shader stage. */
-  ShaderStage stage = ShaderStage::Fragment;
+  ShaderStage stage{ShaderStage::Fragment};
   /** @brief The module's entry point. */
   std::string entryPoint;
   /** @brief The module's function constant values. */
@@ -186,11 +186,11 @@ struct ShaderInput {
    * @brief Length in bytes of pre-compiled shader binary data.
    * @remark Only used when type is ShaderInputType::Binary
    */
-  size_t length = 0;
+  size_t length{0};
   /**
    * @brief The type of shader input.
    */
-  ShaderInputType type = ShaderInputType::String;
+  ShaderInputType type{ShaderInputType::String};
 
   /**
    * @brief Returns true if the input is valud.
@@ -382,7 +382,7 @@ struct ShaderStagesDesc {
   /** @brief The mesh shader module to be used in a mesh render pipeline state. */
   std::shared_ptr<IShaderModule> meshModule;
   /** @brief The type of shader stages: render or compute. */
-  ShaderStagesType type = ShaderStagesType::Render;
+  ShaderStagesType type{ShaderStagesType::Render};
 
   /** @brief Identifier used for debugging */
   std::string debugName;

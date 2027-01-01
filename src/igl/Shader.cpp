@@ -263,7 +263,7 @@ bool ShaderLibraryDesc::operator!=(const ShaderLibraryDesc& other) const {
   return !operator==(other);
 }
 
-IShaderModule::IShaderModule(ShaderModuleInfo info) : info_(std::move(info)) {}
+IShaderModule::IShaderModule(ShaderModuleInfo info) : info_{std::move(info)} {}
 
 const ShaderModuleInfo& IShaderModule::info() const noexcept {
   return info_;
@@ -337,7 +337,7 @@ ShaderStagesDesc ShaderStagesDesc::fromComputeModule(std::shared_ptr<IShaderModu
   };
 }
 
-IShaderStages::IShaderStages(ShaderStagesDesc desc) : desc_(std::move(desc)) {}
+IShaderStages::IShaderStages(ShaderStagesDesc desc) : desc_{std::move(desc)} {}
 
 ShaderStagesType IShaderStages::getType() const noexcept {
   return desc_.type;

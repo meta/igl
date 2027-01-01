@@ -13,7 +13,7 @@
 
 namespace igl::shell {
 
-PlatformLinux::PlatformLinux(std::shared_ptr<IDevice> device) : device_(std::move(device)) {
+PlatformLinux::PlatformLinux(std::shared_ptr<IDevice> device) : device_{std::move(device)} {
   fileLoader_ = std::make_unique<FileLoaderLinux>();
   imageLoader_ = std::make_unique<ImageLoader>(*fileLoader_);
   imageWriter_ = std::make_unique<ImageWriterLinux>();

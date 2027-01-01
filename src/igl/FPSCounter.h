@@ -21,7 +21,7 @@ class FPSCounter {
   /// @param avgIntervalInSeconds how often to update the FPS counter and print the information to
   /// the console. The default is 1 second
   explicit FPSCounter(bool printToConsole = true, float avgIntervalInSeconds = 1.0f) :
-    printToConsole_(printToConsole), avgIntervalInSeconds_(avgIntervalInSeconds) {
+    printToConsole_{printToConsole}, avgIntervalInSeconds_{avgIntervalInSeconds} {
     IGL_DEBUG_ASSERT(avgIntervalInSeconds > 0);
   }
 
@@ -52,13 +52,13 @@ class FPSCounter {
   }
 
  private:
-  bool printToConsole_ = true;
+  bool printToConsole_{true};
 
-  uint32_t frames_ = 0;
-  double time_ = 0;
+  uint32_t frames_{0};
+  double time_{0};
 
-  const float avgIntervalInSeconds_ = 1.0f;
-  float avgFPS_ = 72.0f; // randomly picked high-ish initial value
+  const float avgIntervalInSeconds_{1.0f};
+  float avgFPS_{72.0f}; // randomly picked high-ish initial value
 };
 
 } // namespace igl

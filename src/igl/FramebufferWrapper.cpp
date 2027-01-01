@@ -12,7 +12,7 @@
 namespace igl {
 
 FramebufferWrapper::FramebufferWrapper(std::shared_ptr<IFramebuffer> framebuffer) :
-  framebuffer_(std::move(framebuffer)) {}
+  framebuffer_{std::move(framebuffer)} {}
 
 base::IAttachmentInterop* IGL_NULLABLE FramebufferWrapper::getColorAttachment(size_t index) const {
   IGL_PROFILER_FUNCTION();

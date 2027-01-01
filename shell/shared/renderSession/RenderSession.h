@@ -129,20 +129,20 @@ class RenderSession {
 
   std::shared_ptr<IFramebuffer> framebuffer_;
   std::shared_ptr<ICommandQueue> commandQueue_;
-  size_t currentQuadLayer_ = 0;
-  double lastTime_ = getSeconds();
+  size_t currentQuadLayer_{0};
+  double lastTime_{getSeconds()};
 
  private:
   std::shared_ptr<Platform> platform_;
   std::shared_ptr<AppParams> appParams_;
   std::optional<Color> preferredClearColor_;
-  const ShellParams* shellParams_ = nullptr;
+  const ShellParams* shellParams_{nullptr};
   std::unique_ptr<BenchmarkTracker> benchmarkTracker_;
-  uint32_t frameCount_ = 0;
-  bool benchmarkExpiredLogged_ = false;
-  bool loggedMissingParams_ = false;
-  bool frozen_ = false;
-  double prevFrameStartTime_ = 0.0;
+  uint32_t frameCount_{0};
+  bool benchmarkExpiredLogged_{false};
+  bool loggedMissingParams_{false};
+  bool frozen_{false};
+  double prevFrameStartTime_{0.0};
 };
 
 } // namespace igl::shell

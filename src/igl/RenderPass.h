@@ -58,14 +58,14 @@ struct RenderPassDesc {
    * array layer for the attachments of a RenderPassDesc
    */
   struct AttachmentDesc {
-    LoadAction loadAction = LoadAction::DontCare; // default load action for color
-    StoreAction storeAction = StoreAction::Store; // default store action for color
-    uint8_t face = 0; // Cube texture face
-    uint8_t mipLevel = 0; // Texture mip level
-    uint8_t layer = 0; // Texture array layer
+    LoadAction loadAction{LoadAction::DontCare}; // default load action for color
+    StoreAction storeAction{StoreAction::Store}; // default store action for color
+    uint8_t face{0}; // Cube texture face
+    uint8_t mipLevel{0}; // Texture mip level
+    uint8_t layer{0}; // Texture array layer
     Color clearColor = {0.0f, 0.0f, 0.0f, 0.0f};
-    float clearDepth = 1.0f;
-    uint32_t clearStencil = 0;
+    float clearDepth{1.0f};
+    uint32_t clearStencil{0};
   };
 
   static_assert(std::is_trivially_copyable_v<AttachmentDesc>);
@@ -92,7 +92,7 @@ struct RenderPassDesc {
   /// OpenGL uses it as the GL_TIME_ELAPSED query index.
   struct TimestampQueryDesc {
     std::shared_ptr<ITimestampQueries> queries;
-    uint32_t slotIndex = 0; ///< Logical timing slot from GPUTimingCollector
+    uint32_t slotIndex{0}; ///< Logical timing slot from GPUTimingCollector
   };
   /// Optional per-render-pass GPU timing. Null queries pointer means disabled.
   TimestampQueryDesc timestampQuery;
@@ -115,8 +115,8 @@ struct RenderPassDesc {
    * with the same fragment shader declaration as above.
    */
   struct SubpassDesc {
-    uint8_t colorAttachmentMask = 0; ///< Color attachments written by this subpass
-    uint8_t inputAttachmentMask = 0; ///< Color attachments read by this subpass
+    uint8_t colorAttachmentMask{0}; ///< Color attachments written by this subpass
+    uint8_t inputAttachmentMask{0}; ///< Color attachments read by this subpass
     bool operator==(const SubpassDesc& other) const = default;
     bool operator!=(const SubpassDesc& other) const = default;
   };

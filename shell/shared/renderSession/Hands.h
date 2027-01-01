@@ -26,17 +26,17 @@ struct Velocity {
 };
 
 struct HandMesh {
-  uint32_t vertexCountOutput = 0;
+  uint32_t vertexCountOutput{0};
 
   std::vector<glm::vec3> vertexPositions;
   std::vector<glm::vec2> vertexUVs;
   std::vector<glm::vec3> vertexNormals;
   std::vector<glm::vec4> vertexBlendIndices;
   std::vector<glm::vec4> vertexBlendWeights;
-  uint32_t indexCountOutput = 0;
+  uint32_t indexCountOutput{0};
   std::vector<int16_t> indices;
 
-  uint32_t jointCountOutput = 0;
+  uint32_t jointCountOutput{0};
   std::vector<Pose> jointBindPoses;
 };
 

@@ -9,9 +9,9 @@
 
 namespace igl::shell {
 struct DepthParams {
-  float minDepth = 0.f;
-  float maxDepth = 1.f;
-  float nearZ = 0.1f;
-  float farZ = 100.f;
+  float minDepth{0.f};
+  float maxDepth{1.f};
+  float nearZ{0.1f};
+  float farZ{100.f};
 };
 } // namespace igl::shell

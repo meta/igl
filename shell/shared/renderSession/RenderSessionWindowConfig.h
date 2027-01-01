@@ -18,9 +18,9 @@ enum class WindowMode {
 };
 
 struct RenderSessionWindowConfig {
-  uint32_t width = 1024;
-  uint32_t height = 768;
-  WindowMode windowMode = WindowMode::Window;
+  uint32_t width{1024};
+  uint32_t height{768};
+  WindowMode windowMode{WindowMode::Window};
 };
 
 } // namespace igl::shell

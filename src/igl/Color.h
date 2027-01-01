@@ -15,10 +15,10 @@ namespace igl {
  * @brief struct to represent a linear color value.
  */
 struct Color {
-  float r = 0.0f;
-  float g = 0.0f;
-  float b = 0.0f;
-  float a = 0.0f;
+  float r{0.0f};
+  float g{0.0f};
+  float b{0.0f};
+  float a{0.0f};
 
   /**
    * @brief Default constructor producing transparent black.
@@ -32,7 +32,7 @@ struct Color {
    * @param green - green channel
    * @param blue - blue channel
    */
-  constexpr Color(float red, float green, float blue) : r(red), g(green), b(blue), a(1.0f) {}
+  constexpr Color(float red, float green, float blue) : r{red}, g{green}, b{blue}, a{1.0f} {}
 
   /**
    * @brief Constructor ingesting red, green, blue and alpha.
@@ -43,7 +43,7 @@ struct Color {
    * @param alpha - alpha channel
    */
   constexpr Color(float red, float green, float blue, float alpha) :
-    r(red), g(green), b(blue), a(alpha) {}
+    r{red}, g{green}, b{blue}, a{alpha} {}
 
   [[nodiscard]] const float* IGL_NONNULL toFloatPtr() const {
     return &r;

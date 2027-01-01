@@ -73,19 +73,19 @@ struct StencilStateDesc {
   /**
    * @brief The operation to perform when the stencil test fails.
    */
-  StencilOperation stencilFailureOperation = StencilOperation::Keep;
+  StencilOperation stencilFailureOperation{StencilOperation::Keep};
   /**
    * @brief The operation to perform when the stencil test succeeds but the depth test fails.
    */
-  StencilOperation depthFailureOperation = StencilOperation::Keep;
+  StencilOperation depthFailureOperation{StencilOperation::Keep};
   /**
    * @brief The operation to perform when both the depth and stencil tests functions pass.
    */
-  StencilOperation depthStencilPassOperation = StencilOperation::Keep;
+  StencilOperation depthStencilPassOperation{StencilOperation::Keep};
   /**
    * @brief The comparison operation to use for stencil testing.
    */
-  CompareFunction stencilCompareFunction = CompareFunction::AlwaysPass;
+  CompareFunction stencilCompareFunction{CompareFunction::AlwaysPass};
   /**
    * @brief A bit mask that determines which stencil value bits are compared in the stencil test.
    */
@@ -121,7 +121,7 @@ struct DepthStencilStateDesc {
   /**
    * @brief The comparison operation to use for depth testing.
    */
-  CompareFunction compareFunction = CompareFunction::AlwaysPass;
+  CompareFunction compareFunction{CompareFunction::AlwaysPass};
   /**
    * @brief Determines whether new depth values are written.
    *
@@ -129,7 +129,7 @@ struct DepthStencilStateDesc {
    * If false, the fragment shader will execute for fragments that pass the depth test but
    * their depth values will not be written.
    */
-  bool isDepthWriteEnabled = false;
+  bool isDepthWriteEnabled{false};
 
   /**
    * @brief The stencil operation to use for the back face of polygons.
