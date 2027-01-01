@@ -17,7 +17,7 @@ static_assert(std::is_trivially_copyable_v<iglu::material::BlendMode>);
 
 namespace iglu::material {
 
-Material::Material(igl::IDevice& device, std::string name) : name(std::move(name)) {
+Material::Material(igl::IDevice& device, std::string name) : name{std::move(name)} {
   IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_CREATE);
   setDepthTestConfig(device, depthTestConfig_);
 }

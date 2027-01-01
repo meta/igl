@@ -25,8 +25,8 @@ constexpr std::chrono::microseconds kPollInterval{100};
 
 GpuFrameTimer::GpuFrameTimer(const igl::IDevice& device) :
   device_(device),
-  kind_(device.hasFeature(igl::DeviceFeatures::Timers) ? TimerKind::GpuTimer
-                                                       : TimerKind::CpuWallClock) {}
+  kind_{device.hasFeature(igl::DeviceFeatures::Timers) ? TimerKind::GpuTimer
+                                                       : TimerKind::CpuWallClock} {}
 
 TimerKind GpuFrameTimer::getKind() const noexcept {
   return kind_;

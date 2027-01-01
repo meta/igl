@@ -17,7 +17,7 @@ ICommandBufferAllocator::CommandBufferScope::CommandBufferScope(
     bool shouldFinalizeCommandBuffer) noexcept :
   allocator_(allocator),
   commandBuffer_(commandBuffer),
-  shouldFinalizeCommandBuffer_(shouldFinalizeCommandBuffer) {}
+  shouldFinalizeCommandBuffer_{shouldFinalizeCommandBuffer} {}
 
 ICommandBufferAllocator::CommandBufferScope::~CommandBufferScope() noexcept {
   IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_DESTROY);

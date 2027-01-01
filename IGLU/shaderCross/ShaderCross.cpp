@@ -32,7 +32,7 @@ constexpr const char* kSubpassInputsUnsupported =
 } // namespace
 
 ShaderCross::ShaderCross(igl::IDevice& device, ShaderCrossOptions options) noexcept :
-  device_(device), options_(options) {
+  device_(device), options_{options} {
   IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_CREATE);
   igl::glslang::initializeCompiler();
 }

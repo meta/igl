@@ -13,7 +13,7 @@
 
 namespace iglu::sentinel {
 
-Framebuffer::Framebuffer(bool shouldAssert) : shouldAssert_(shouldAssert) {}
+Framebuffer::Framebuffer(bool shouldAssert) : shouldAssert_{shouldAssert} {}
 
 std::vector<size_t> Framebuffer::getColorAttachmentIndices() const {
   IGLU_SENTINEL_ASSERT_IF_NOT(shouldAssert_);

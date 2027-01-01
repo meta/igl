@@ -17,14 +17,13 @@ namespace iglu::command_buffer_allocator {
  */
 class ICommandBufferAllocator {
  public:
-  ICommandBufferAllocator() = default;
   virtual ~ICommandBufferAllocator() = default;
 
   struct CommandBufferScopeConfig {
-    bool present = false;
+    bool present{false};
     std::shared_ptr<igl::ITexture> presentTexture = nullptr;
-    bool waitUntilScheduled = false;
-    bool waitUntilCompleted = false;
+    bool waitUntilScheduled{false};
+    bool waitUntilCompleted{false};
     // Non-owning; consumed when the command buffer is created. Must reference storage that
     // outlives the enclosing commandBufferScope() call. Empty means no debug name.
     std::string_view debugName;
@@ -47,7 +46,7 @@ class ICommandBufferAllocator {
 
     ICommandBufferAllocator& allocator_;
     igl::ICommandBuffer& commandBuffer_;
-    bool shouldFinalizeCommandBuffer_ = false;
+    bool shouldFinalizeCommandBuffer_{false};
   };
   virtual void createCommandBuffer(std::string_view debugName) noexcept = 0;
   [[nodiscard]] virtual CommandBufferScope commandBufferScope() noexcept = 0;

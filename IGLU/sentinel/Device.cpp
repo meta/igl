@@ -15,7 +15,7 @@
 
 namespace iglu::sentinel {
 
-Device::Device(bool shouldAssert) : platformDevice_(shouldAssert), shouldAssert_(shouldAssert) {}
+Device::Device(bool shouldAssert) : platformDevice_(shouldAssert), shouldAssert_{shouldAssert} {}
 
 bool Device::hasFeatureImpl(igl::DeviceFeatures /*feature*/) const {
   IGLU_SENTINEL_ASSERT_IF_NOT(shouldAssert_);

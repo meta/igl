@@ -15,8 +15,8 @@
 
 namespace iglu {
 struct ManagedUniformBufferInfo {
-  int index = -1;
-  size_t length = 0;
+  int index{-1};
+  size_t length{0};
   std::vector<igl::UniformDesc> uniforms;
   // Name of the GLSL uniform block these uniforms belong to, when they are backed by an interface
   // block (`uniform <blockName> { ... }`). On the OpenGL backend this lets bind() upload + bind the
@@ -99,8 +99,8 @@ class ManagedUniformBuffer {
   // Regenerates uniformHandles_ and uniformLUT_ from the current descriptors. Const so
   // const lookups can refresh the cache lazily when descriptors were added or removed.
   void rebuildUniformLUT() const;
-  void* data_ = nullptr;
-  int length_ = 0;
+  void* data_{nullptr};
+  int length_{0};
   std::shared_ptr<igl::IBuffer> buffer_ = nullptr;
   // Parallel to uniformInfo.uniforms; precomputed in the constructor from the final
   // (already SPIRV-Cross-prefixed) uniform names so the lookup table's keys are never
@@ -126,6 +126,6 @@ class ManagedUniformBuffer {
   /// since we don't hold onto the device to be able to use in the destructor
   size_t vmAllocLength_ = 0;
 #endif
-  bool useBindBytes_ = false;
+  bool useBindBytes_{false};
 };
 } // namespace iglu

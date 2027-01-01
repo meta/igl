@@ -40,7 +40,7 @@ class Drawable final {
   std::shared_ptr<material::Material> material_;
 
   std::shared_ptr<igl::IRenderPipelineState> pipelineState_;
-  size_t lastPipelineDescHash_ = 0;
+  size_t lastPipelineDescHash_{0};
 };
 
 } // namespace iglu::drawable

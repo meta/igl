@@ -64,7 +64,7 @@ ManagedUniformBufferInfo getSpirvCrossCompatibleManagedUniformBufferInfo(
 
 ManagedUniformBuffer::ManagedUniformBuffer(igl::IDevice& device,
                                            const ManagedUniformBufferInfo& info) :
-  uniformInfo(info) {
+  uniformInfo{info} {
   IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_CREATE);
   // The info passed in already carries its final names (any SPIRV-Cross prefixing happened
   // before construction), so the per-uniform handles and the lookup table are derived here,

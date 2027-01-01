@@ -13,7 +13,7 @@
 
 namespace iglu::sentinel {
 
-PlatformDevice::PlatformDevice(bool shouldAssert) : shouldAssert_(shouldAssert) {}
+PlatformDevice::PlatformDevice(bool shouldAssert) : shouldAssert_{shouldAssert} {}
 
 bool PlatformDevice::isType(igl::PlatformDeviceType /*t*/) const noexcept {
   IGLU_SENTINEL_ASSERT_IF_NOT(shouldAssert_);

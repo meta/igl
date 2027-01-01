@@ -22,7 +22,7 @@ struct VariantResult {
   std::string size;
   std::string variant;
   /// How `gpuNanos` was measured.
-  TimerKind timerKind = TimerKind::GpuTimer;
+  TimerKind timerKind{TimerKind::GpuTimer};
   /// One entry per timed command buffer, in nanoseconds.
   std::vector<double> gpuNanos;
   /// Median of each round, in round order, which is what drift and the ratio to the baseline are

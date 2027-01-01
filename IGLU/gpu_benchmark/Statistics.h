@@ -13,15 +13,15 @@
 namespace iglu::gpu_benchmark {
 
 struct Summary {
-  size_t count = 0;
-  double median = 0.0;
-  double p10 = 0.0;
-  double p90 = 0.0;
-  double mean = 0.0;
+  size_t count{0};
+  double median{0.0};
+  double p10{0.0};
+  double p90{0.0};
+  double mean{0.0};
   /// Median absolute deviation from the median, unscaled.
-  double mad = 0.0;
-  double min = 0.0;
-  double max = 0.0;
+  double mad{0.0};
+  double min{0.0};
+  double max{0.0};
 };
 
 /// Summarizes `samples`, ignoring NaN and infinite ones. `count` is the number of samples used. All

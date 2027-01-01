@@ -14,10 +14,10 @@ namespace iglu::gpu_benchmark {
 
 /// One block of work of a benchmark run: `variant` runs during `round`.
 struct ScheduledBlock {
-  uint32_t round = 0;
-  uint32_t variant = 0;
+  uint32_t round{0};
+  uint32_t variant{0};
   /// A warm-up block runs but its measurements are discarded.
-  bool warmup = false;
+  bool warmup{false};
 };
 
 /// Schedules `numVariants` variants over `warmupRounds + rounds` rounds, the first `warmupRounds`

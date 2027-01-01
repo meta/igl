@@ -16,7 +16,7 @@ namespace iglu::drawable {
 
 Drawable::Drawable(std::shared_ptr<vertexdata::VertexData> vertexData,
                    std::shared_ptr<material::Material> material) :
-  vertexData_(std::move(vertexData)), material_(std::move(material)) {}
+  vertexData_{std::move(vertexData)}, material_{std::move(material)} {}
 
 void Drawable::draw(igl::IDevice& device,
                     igl::IRenderCommandEncoder& commandEncoder,

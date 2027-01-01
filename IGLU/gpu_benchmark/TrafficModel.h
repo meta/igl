@@ -19,33 +19,33 @@ namespace iglu::gpu_benchmark {
 
 /// One attachment of a render pass, as the memory system sees it.
 struct AttachmentTraffic {
-  uint32_t bytesPerPixel = 4;
-  uint32_t samples = 1;
-  uint32_t width = 0;
-  uint32_t height = 0;
+  uint32_t bytesPerPixel{4};
+  uint32_t samples{1};
+  uint32_t width{0};
+  uint32_t height{0};
   /// Array layers rendered to, for example 2 on a stereo framebuffer. Traffic scales with it.
-  uint32_t layers = 1;
-  igl::LoadAction loadAction = igl::LoadAction::DontCare;
-  igl::StoreAction storeAction = igl::StoreAction::Store;
+  uint32_t layers{1};
+  igl::LoadAction loadAction{igl::LoadAction::DontCare};
+  igl::StoreAction storeAction{igl::StoreAction::Store};
   /// Lives in tile memory only: no load or store traffic of its own; a MsaaResolve still writes the
   /// resolve target.
-  bool memoryless = false;
+  bool memoryless{false};
   /// Bytes per pixel of the resolve target written by StoreAction::MsaaResolve. 0 means no resolve
   /// target. A resolve target is never memoryless.
-  uint32_t resolveBytesPerPixel = 0;
+  uint32_t resolveBytesPerPixel{0};
   /// Resolves in addition to `storeAction`: with StoreAction::Store, the attachment is stored and
   /// resolved. StoreAction::MsaaResolve resolves already, so the resolve counts once.
-  bool alsoResolve = false;
+  bool alsoResolve{false};
 };
 
 /// A texture read by the shaders of a pass.
 struct SampledTexture {
-  uint32_t bytesPerPixel = 4;
-  uint32_t width = 0;
-  uint32_t height = 0;
+  uint32_t bytesPerPixel{4};
+  uint32_t width{0};
+  uint32_t height{0};
   /// Size of the texture in bytes. When non-zero it replaces `bytesPerPixel * width * height`,
   /// which is how block-compressed formats get an exact size. describeRenderPass() sets it.
-  uint64_t bytes = 0;
+  uint64_t bytes{0};
 };
 
 /// A render pass: its attachments and the textures its shaders sample.
@@ -62,8 +62,8 @@ struct PassTraffic {
 /// estimate, neither an upper nor a lower bound of what hardware measures. Real hardware adds
 /// binning, vertex, uniform and cache-miss traffic, and framebuffer compression removes some.
 struct TrafficEstimate {
-  uint64_t readBytes = 0;
-  uint64_t writeBytes = 0;
+  uint64_t readBytes{0};
+  uint64_t writeBytes{0};
 
   [[nodiscard]] uint64_t totalBytes() const noexcept;
 };
@@ -121,12 +121,12 @@ struct TrafficEstimate {
 
 struct FootprintEstimate {
   /// Bytes the textures occupy in memory.
-  uint64_t bytes = 0;
+  uint64_t bytes{0};
   /// Bytes of ResourceStorage::Memoryless textures.
-  uint64_t memorylessBytes = 0;
+  uint64_t memorylessBytes{0};
   /// The memoryless textures are counted in `bytes` because the device has no memoryless
   /// attachments, so regular memory backs them.
-  bool memorylessBacked = false;
+  bool memorylessBacked{false};
 };
 
 /// Sums igl::ITexture::getEstimatedSizeInBytes() times the sample count over the unique textures

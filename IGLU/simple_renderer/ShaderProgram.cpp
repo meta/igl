@@ -42,7 +42,7 @@ ShaderProgram::ShaderProgram(igl::IDevice& device,
                              std::shared_ptr<igl::IShaderStages> shaderStages,
                              std::shared_ptr<igl::IVertexInputState> vis,
                              igl::Result* outResult) :
-  shaderStages_(std::move(shaderStages)) {
+  shaderStages_{std::move(shaderStages)} {
   IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_CREATE);
   init(device, std::move(vis), outResult);
 }

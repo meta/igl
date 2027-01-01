@@ -23,11 +23,11 @@ VertexData::VertexData(std::shared_ptr<igl::IVertexInputState> vis,
                        igl::IndexFormat indexBufferFormat,
                        const PrimitiveDesc& primitiveDesc,
                        igl::PrimitiveType topology) :
-  vis_(std::move(vis)),
-  vb_(std::move(vertexBuffer)),
-  ib_(std::move(indexBuffer)),
-  ibFormat_(indexBufferFormat),
-  primitiveDesc_(primitiveDesc),
+  vis_{std::move(vis)},
+  vb_{std::move(vertexBuffer)},
+  ib_{std::move(indexBuffer)},
+  ibFormat_{indexBufferFormat},
+  primitiveDesc_{primitiveDesc},
   usedBytes_(vb_->getSizeInBytes()),
   topology_(topology) {}
 

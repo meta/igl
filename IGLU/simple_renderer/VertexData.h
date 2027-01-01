@@ -17,9 +17,9 @@ namespace iglu::vertexdata {
 
 /// Describes how the underlying APIs should interpret the buffers when drawing.
 struct PrimitiveDesc {
-  size_t numEntries = 0;
-  size_t offset = 0;
-  igl::WindingMode frontFaceWinding = igl::WindingMode::CounterClockwise;
+  size_t numEntries{0};
+  size_t offset{0};
+  igl::WindingMode frontFaceWinding{igl::WindingMode::CounterClockwise};
 };
 
 /// Consolidates all vertex data input in a single place. Also handles binding and drawing.
@@ -74,10 +74,10 @@ class VertexData final {
   std::shared_ptr<igl::IVertexInputState> vis_;
   std::shared_ptr<igl::IBuffer> vb_;
   std::shared_ptr<igl::IBuffer> ib_;
-  igl::IndexFormat ibFormat_ = igl::IndexFormat::UInt16;
+  igl::IndexFormat ibFormat_{igl::IndexFormat::UInt16};
   PrimitiveDesc primitiveDesc_;
-  size_t usedBytes_ = 0;
-  const igl::PrimitiveType topology_ = igl::PrimitiveType::Triangle;
+  size_t usedBytes_{0};
+  const igl::PrimitiveType topology_{igl::PrimitiveType::Triangle};
 };
 
 } // namespace iglu::vertexdata

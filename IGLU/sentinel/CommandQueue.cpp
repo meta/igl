@@ -13,7 +13,7 @@
 
 namespace iglu::sentinel {
 
-CommandQueue::CommandQueue(bool shouldAssert) : shouldAssert_(shouldAssert) {}
+CommandQueue::CommandQueue(bool shouldAssert) : shouldAssert_{shouldAssert} {}
 
 std::shared_ptr<igl::ICommandBuffer> CommandQueue::createCommandBuffer(
     const igl::CommandBufferDesc& /*desc*/,

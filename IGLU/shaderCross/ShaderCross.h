@@ -18,7 +18,7 @@ struct ShaderCrossOptions {
   /// cross-compile without this. Enabling it also widens broadcast/ballot/shuffle from 4 lanes
   /// to 32, so shaders must be authored for the wider group. Not every iOS GPU implements the
   /// SIMD-group functions.
-  bool iosUseSimdgroupFunctions = false;
+  bool iosUseSimdgroupFunctions{false};
 };
 
 /// Wrapper for SPIR-V cross compiler to generate IGL-compatible shader sources for different

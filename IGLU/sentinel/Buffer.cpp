@@ -14,7 +14,7 @@
 
 namespace iglu::sentinel {
 
-Buffer::Buffer(bool shouldAssert, size_t size) : size_(size), shouldAssert_(shouldAssert) {}
+Buffer::Buffer(bool shouldAssert, size_t size) : size_{size}, shouldAssert_{shouldAssert} {}
 
 igl::Result Buffer::upload(const void* IGL_NULLABLE /*data*/, const igl::BufferRange& /*range*/) {
   IGLU_SENTINEL_ASSERT_IF_NOT(shouldAssert_);

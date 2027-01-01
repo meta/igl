@@ -26,8 +26,8 @@ namespace iglu::slang {
 
 /// Shader source split into pieces, because MSVC limits the length of one string literal.
 struct SourceChunks {
-  const char* const* chunks = nullptr;
-  size_t count = 0;
+  const char* const* chunks{nullptr};
+  size_t count{0};
 
   [[nodiscard]] bool empty() const {
     return count == 0;
@@ -36,12 +36,12 @@ struct SourceChunks {
 };
 
 struct EntryPoint {
-  igl::ShaderStage stage = igl::ShaderStage::Vertex;
+  igl::ShaderStage stage{igl::ShaderStage::Vertex};
   /// Entry point name in the MSL, HLSL and WGSL code. SPIR-V and GLSL entry points are "main".
-  const char* name = nullptr;
+  const char* name{nullptr};
   /// One SPIR-V module per entry point.
-  const uint32_t* spirv = nullptr;
-  size_t spirvWords = 0;
+  const uint32_t* spirv{nullptr};
+  size_t spirvWords{0};
   /// GLSL 410 for render stages, GLSL 430 for compute.
   SourceChunks glsl;
   /// GLSL ES 300 for render stages, GLSL ES 310 for compute.
@@ -59,36 +59,36 @@ enum class GlResourceKind : uint8_t {
 
 /// The name OpenGL knows a resource by, for backends that bind by name.
 struct GlResourceName {
-  GlResourceKind kind = GlResourceKind::UniformBlock;
+  GlResourceKind kind{GlResourceKind::UniformBlock};
   /// IGL buffer index or texture unit.
-  uint32_t index = 0;
+  uint32_t index{0};
   /// Block or sampler uniform name.
-  const char* name = nullptr;
+  const char* name{nullptr};
   /// Block instance name; empty for samplers.
-  const char* instanceName = "";
+  const char* instanceName{""};
   /// Bit i is set when Program::entryPoints[i] uses the resource.
-  uint32_t entryPointMask = 0;
+  uint32_t entryPointMask{0};
 };
 
 /// Vertex attribute names follow the attribute's semantic (position, texcoord, color, normal,
 /// tangent); the OpenGL and D3D12 backends match vertex input attributes by these names.
 struct VertexAttribute {
-  int location = 0;
-  const char* name = nullptr;
+  int location{0};
+  const char* name{nullptr};
 };
 
 struct Program {
-  const char* name = nullptr;
-  const EntryPoint* entryPoints = nullptr;
-  size_t numEntryPoints = 0;
+  const char* name{nullptr};
+  const EntryPoint* entryPoints{nullptr};
+  size_t numEntryPoints{0};
   /// Every entry point, in one library.
   SourceChunks msl;
   /// Every entry point, in one module.
   SourceChunks wgsl;
-  const GlResourceName* glResources = nullptr;
-  size_t numGlResources = 0;
-  const VertexAttribute* vertexAttributes = nullptr;
-  size_t numVertexAttributes = 0;
+  const GlResourceName* glResources{nullptr};
+  size_t numGlResources{0};
+  const VertexAttribute* vertexAttributes{nullptr};
+  size_t numVertexAttributes{0};
 };
 
 [[nodiscard]] const EntryPoint* IGL_NULLABLE findEntryPoint(const Program& program,

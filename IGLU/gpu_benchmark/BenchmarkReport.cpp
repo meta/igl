@@ -172,7 +172,7 @@ using TableRow = std::array<std::string, kTableColumnCount>;
 
 } // namespace
 
-BenchmarkReport::BenchmarkReport(std::string csvPrefix) : csvPrefix_(std::move(csvPrefix)) {}
+BenchmarkReport::BenchmarkReport(std::string csvPrefix) : csvPrefix_{std::move(csvPrefix)} {}
 
 void BenchmarkReport::addMeta(const std::string& key, const std::string& value) {
   meta_.emplace_back(key, value);
