@@ -30,8 +30,6 @@ namespace igl::tests {
 
 class ContextOGLTest : public ::testing::Test {
  public:
-  ContextOGLTest() = default;
-
   void SetUp() override {
     // We will be purposely tripping a few ASSERT conditions
     setDebugBreakEnabled(false);
@@ -49,7 +47,7 @@ class ContextOGLTest : public ::testing::Test {
   void TearDown() override {}
 
  protected:
-  opengl::IContext* context_{};
+  opengl::IContext* context_{nullptr};
   std::shared_ptr<IDevice> device_;
 };
 

@@ -20,8 +20,6 @@ namespace igl::tests {
 
 class RenderPipelineStateMTLTest : public ::testing::Test {
  public:
-  RenderPipelineStateMTLTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
 

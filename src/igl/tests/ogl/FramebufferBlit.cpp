@@ -31,8 +31,6 @@ namespace igl::tests {
 //
 class FramebufferBlitOGLTest : public ::testing::Test {
  public:
-  FramebufferBlitOGLTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     util::createDeviceAndQueue(iglDev_, cmdQueue_);
@@ -47,7 +45,7 @@ class FramebufferBlitOGLTest : public ::testing::Test {
  protected:
   std::shared_ptr<IDevice> iglDev_;
   std::shared_ptr<ICommandQueue> cmdQueue_;
-  opengl::IContext* context_ = nullptr;
+  opengl::IContext* context_{nullptr};
 };
 
 //

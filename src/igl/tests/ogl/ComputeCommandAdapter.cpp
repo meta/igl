@@ -29,8 +29,6 @@ namespace igl::tests {
 //
 class ComputeCommandAdapterOGLTest : public ::testing::Test {
  public:
-  ComputeCommandAdapterOGLTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     util::createDeviceAndQueue(iglDev_, cmdQueue_);
@@ -45,7 +43,7 @@ class ComputeCommandAdapterOGLTest : public ::testing::Test {
  protected:
   std::shared_ptr<IDevice> iglDev_;
   std::shared_ptr<ICommandQueue> cmdQueue_;
-  opengl::IContext* context_ = nullptr;
+  opengl::IContext* context_{nullptr};
 };
 
 //

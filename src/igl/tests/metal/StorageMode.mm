@@ -22,8 +22,6 @@ namespace igl::tests {
 //
 class MetalStorageModeTest : public ::testing::Test {
  public:
-  MetalStorageModeTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     util::createDeviceAndQueue(device_, cmdQueue_);

@@ -34,8 +34,6 @@ namespace igl::tests {
 //
 class RenderCommandAdapterOGLTest : public ::testing::Test {
  public:
-  RenderCommandAdapterOGLTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     util::createDeviceAndQueue(iglDev_, cmdQueue_);
@@ -155,7 +153,7 @@ class RenderCommandAdapterOGLTest : public ::testing::Test {
  protected:
   std::shared_ptr<IDevice> iglDev_;
   std::shared_ptr<ICommandQueue> cmdQueue_;
-  opengl::IContext* context_ = nullptr;
+  opengl::IContext* context_{nullptr};
 
   RenderPassDesc renderPass_;
   std::shared_ptr<ITexture> offscreenTexture_;

@@ -26,8 +26,6 @@ namespace igl::tests {
 //
 class MetalIndirectDrawTest : public ::testing::Test {
  public:
-  MetalIndirectDrawTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     util::createDeviceAndQueue(device_, cmdQueue_);

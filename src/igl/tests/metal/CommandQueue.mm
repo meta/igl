@@ -17,8 +17,6 @@ namespace igl::tests {
 
 class CommandQueueTest : public ::testing::Test {
  public:
-  CommandQueueTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
 

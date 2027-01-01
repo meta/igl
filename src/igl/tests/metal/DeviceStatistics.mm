@@ -25,8 +25,6 @@ namespace igl::tests {
 //
 class MetalDeviceStatisticsTest : public ::testing::Test {
  public:
-  MetalDeviceStatisticsTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     util::createDeviceAndQueue(device_, cmdQueue_);

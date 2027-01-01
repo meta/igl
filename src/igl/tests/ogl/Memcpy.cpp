@@ -20,8 +20,6 @@ namespace igl::tests {
 //
 class MemcpyOGLTest : public ::testing::Test {
  public:
-  MemcpyOGLTest() = default;
-
   // Set up common resources. This will create a device and a command queue
   void SetUp() override {
     setDebugBreakEnabled(false);

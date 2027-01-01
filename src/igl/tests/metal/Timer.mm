@@ -24,8 +24,6 @@ namespace igl::tests {
 //
 class MetalTimerTest : public ::testing::Test {
  public:
-  MetalTimerTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     util::createDeviceAndQueue(device_, cmdQueue_);

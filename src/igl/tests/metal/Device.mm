@@ -15,8 +15,6 @@ namespace igl::tests {
 
 class DeviceMetalTest : public ::testing::Test {
  public:
-  DeviceMetalTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
 

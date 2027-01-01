@@ -25,8 +25,6 @@ namespace igl::tests {
 class RenderPipelineReflectionTest : public ::testing::Test {
  private:
  public:
-  RenderPipelineReflectionTest() = default;
-
   //
   // SetUp()
   //
@@ -106,7 +104,7 @@ class RenderPipelineReflectionTest : public ::testing::Test {
 
   std::shared_ptr<IVertexInputState> vertexInputState_;
   std::shared_ptr<IRenderPipelineState> pipelineState_;
-  opengl::RenderPipelineReflection* pipeRef_{};
+  opengl::RenderPipelineReflection* pipeRef_{nullptr};
 };
 
 TEST_F(RenderPipelineReflectionTest, GetIndexByName) {

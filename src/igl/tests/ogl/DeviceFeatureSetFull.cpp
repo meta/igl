@@ -26,8 +26,6 @@ namespace igl::tests {
 //
 class DeviceFeatureSetFullOGLTest : public ::testing::Test {
  public:
-  DeviceFeatureSetFullOGLTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     util::createDeviceAndQueue(iglDev_, cmdQueue_);
@@ -42,7 +40,7 @@ class DeviceFeatureSetFullOGLTest : public ::testing::Test {
  protected:
   std::shared_ptr<IDevice> iglDev_;
   std::shared_ptr<ICommandQueue> cmdQueue_;
-  opengl::IContext* context_ = nullptr;
+  opengl::IContext* context_{nullptr};
 };
 
 //

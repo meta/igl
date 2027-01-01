@@ -27,8 +27,6 @@ namespace igl::tests {
 //
 class MetalRenderEncoderStateTest : public ::testing::Test {
  public:
-  MetalRenderEncoderStateTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     util::createDeviceAndQueue(device_, cmdQueue_);

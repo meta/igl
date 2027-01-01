@@ -28,8 +28,6 @@ namespace igl::tests {
 //
 class MetalFramebufferTest : public ::testing::Test {
  public:
-  MetalFramebufferTest() = default;
-
   void SetUp() override {
     setDebugBreakEnabled(false);
     util::createDeviceAndQueue(device_, cmdQueue_);
