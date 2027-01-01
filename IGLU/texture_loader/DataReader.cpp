@@ -27,7 +27,7 @@ std::optional<DataReader> DataReader::tryCreate(const uint8_t* FOLLY_NONNULL dat
 }
 
 DataReader::DataReader(const uint8_t* FOLLY_NONNULL data, uint32_t size) noexcept :
-  data_(data), size_(size) {}
+  data_(data), size_{size} {}
 
 const uint8_t* DataReader::data() const noexcept {
   return data_;

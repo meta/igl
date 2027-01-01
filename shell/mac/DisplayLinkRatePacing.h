@@ -59,7 +59,7 @@ class DisplayLinkRatePacing {
   void detach() noexcept;
 
  private:
-  Platform* platform_ = nullptr;
+  Platform* platform_{nullptr};
   CVDisplayLinkRef displayLink_ = nullptr;
   std::shared_ptr<DisplayLinkRatePacer> pacer_;
 };

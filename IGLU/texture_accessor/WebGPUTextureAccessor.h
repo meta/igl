@@ -34,7 +34,7 @@ class WebGPUTextureAccessor : public ITextureAccessor {
   void finishRequest(bool wait);
 
   std::vector<unsigned char> latestBytesRead_;
-  RequestStatus status_ = RequestStatus::NotInitialized;
+  RequestStatus status_{RequestStatus::NotInitialized};
 #if IGL_BACKEND_WEBGPU
   const igl::webgpu::WebGPUContext* ctx_ = nullptr;
   igl::webgpu::AsyncTextureReadback readback_;

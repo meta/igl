@@ -32,17 +32,17 @@ class OpenGLTextureAccessor : public ITextureAccessor {
 
  private:
   std::vector<unsigned char> latestBytesRead_;
-  RequestStatus status_ = RequestStatus::NotInitialized;
+  RequestStatus status_{RequestStatus::NotInitialized};
   std::shared_ptr<igl::IFramebuffer> frameBuffer_;
-  size_t textureWidth_ = 0;
-  size_t textureHeight_ = 0;
-  size_t textureBytesPerImage_ = 0;
+  size_t textureWidth_{0};
+  size_t textureHeight_{0};
+  size_t textureBytesPerImage_{0};
 
   GLuint pboId_ = 0;
   GLsync sync_ = nullptr;
-  bool dataCopied_ = false;
-  bool asyncReadbackSupported_ = false;
-  bool textureAttached_ = false;
+  bool dataCopied_{false};
+  bool asyncReadbackSupported_{false};
+  bool textureAttached_{false};
 };
 
 } // namespace iglu::textureaccessor

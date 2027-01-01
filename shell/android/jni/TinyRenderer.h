@@ -107,11 +107,11 @@ class TinyRenderer final {
   std::unique_ptr<shell::RenderSession> session_;
 
   shell::ShellParams shellParams_;
-  uint32_t width_ = 0;
-  uint32_t height_ = 0;
-  TextureFormat swapchainColorTextureFormat_ = TextureFormat::RGBA_UNorm8;
-  ANativeWindow* nativeWindow_ = nullptr;
-  ColorSpace requestedSwapchainColorSpace_ = ColorSpace::SRGBNonlinear;
+  uint32_t width_{0};
+  uint32_t height_{0};
+  TextureFormat swapchainColorTextureFormat_{TextureFormat::RGBA_UNorm8};
+  ANativeWindow* nativeWindow_{nullptr};
+  ColorSpace requestedSwapchainColorSpace_{ColorSpace::SRGBNonlinear};
   const char* IGL_NULLABLE hdrDisplayUnsupportedReason_ = "renderer initialization failed";
   /// Shared with the installed backend's rates provider, so an update here is visible to a
   /// backend that is already running rather than only to the next one. Written and read on
@@ -131,7 +131,7 @@ class TinyRenderer final {
   std::shared_ptr<IRenderPipelineState> presentPipeline_;
   std::shared_ptr<ISamplerState> presentSampler_;
 #if IGL_BACKEND_VULKAN
-  bool stereoPresentInitialized_ = false;
+  bool stereoPresentInitialized_{false};
 #endif
 
   void initStereoPresent(IDevice& device);

@@ -27,11 +27,11 @@ class ByteData final : public IData {
 
  private:
   std::unique_ptr<uint8_t[]> data_;
-  uint64_t size_ = 0;
+  uint64_t size_{0};
 };
 
 ByteData::ByteData(std::unique_ptr<uint8_t[]> data, uint64_t size) noexcept :
-  data_(std::move(data)), size_(size) {}
+  data_{std::move(data)}, size_{size} {}
 
 const uint8_t* IGL_NONNULL ByteData::data() const noexcept {
   IGL_DEBUG_ASSERT(data_ != nullptr);

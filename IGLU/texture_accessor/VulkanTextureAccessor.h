@@ -33,17 +33,17 @@ class VulkanTextureAccessor : public ITextureAccessor {
 
  private:
   std::vector<unsigned char> latestBytesRead_;
-  RequestStatus status_ = RequestStatus::NotInitialized;
+  RequestStatus status_{RequestStatus::NotInitialized};
 #if IGL_BACKEND_VULKAN
-  const igl::vulkan::VulkanContext* ctx_ = nullptr;
+  const igl::vulkan::VulkanContext* ctx_{nullptr};
   VkImage vkImage_ = VK_NULL_HANDLE;
   VkFormat vkImageFormat_ = VK_FORMAT_UNDEFINED;
   VkImageLayout vkImageLayout_ = VK_IMAGE_LAYOUT_UNDEFINED;
   VkImageAspectFlags vkImageAspectFlags_ = 0;
-  uint32_t textureWidth_ = 0;
-  uint32_t textureHeight_ = 0;
-  size_t bytesPerRow_ = 0;
+  uint32_t textureWidth_{0};
+  uint32_t textureHeight_{0};
+  size_t bytesPerRow_{0};
 #endif
-  size_t numBytesRequired_ = 0;
+  size_t numBytesRequired_{0};
 };
 } // namespace iglu::textureaccessor

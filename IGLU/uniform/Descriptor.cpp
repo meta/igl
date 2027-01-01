@@ -9,7 +9,7 @@
 
 namespace iglu::uniform {
 
-Descriptor::Descriptor(igl::UniformType type) : type_(type) {}
+Descriptor::Descriptor(igl::UniformType type) : type_{type} {}
 
 igl::UniformType Descriptor::getType() const noexcept {
   return type_;

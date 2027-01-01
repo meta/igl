@@ -32,11 +32,11 @@ class IData {
 
   struct ExtractedData {
     /// Pointer to data. May be nullptr.
-    const void* data = nullptr;
+    const void* data{nullptr};
     /// Size in bytes of the data.
-    uint64_t size = 0u;
+    uint64_t size{0u};
     /// A deleter that can be use to free data. May be nullptr.
-    void (*deleter)(void*) = nullptr;
+    void (*deleter)(void*){nullptr};
   };
   /// Extracts data from this IData and returns it in an ExtractedData struct. After this method,
   /// the behavior of data() and size() are undefined.

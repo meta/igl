@@ -40,7 +40,7 @@ class StbImageData : public IData {
 };
 
 StbImageData::StbImageData(uint8_t* data, uint64_t size) :
-  data_(std::unique_ptr<uint8_t, StbImageDeleter>(data)), size_(size) {}
+  data_(std::unique_ptr<uint8_t, StbImageDeleter>(data)), size_{size} {}
 
 [[nodiscard]] const uint8_t* IGL_NONNULL StbImageData::data() const noexcept {
   IGL_DEBUG_ASSERT(data_ != nullptr);
@@ -83,7 +83,7 @@ TextureLoader::TextureLoader(DataReader reader,
                              int height,
                              bool isFloatFormat,
                              igl::TextureFormat preferredFormat) noexcept :
-  Super(reader), isFloatFormat_(isFloatFormat) {
+  Super(reader), isFloatFormat_{isFloatFormat} {
   IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_CREATE);
   auto& desc = mutableDescriptor();
   desc.format =
@@ -135,7 +135,7 @@ std::unique_ptr<IData> TextureLoader::loadInternal(
 } // namespace
 
 TextureLoaderFactory::TextureLoaderFactory(bool isFloatFormat) noexcept :
-  isFloatFormat_(isFloatFormat) {}
+  isFloatFormat_{isFloatFormat} {}
 
 // NOLINTNEXTLINE(bugprone-exception-escape)
 bool TextureLoaderFactory::canCreateInternal(DataReader headerReader,

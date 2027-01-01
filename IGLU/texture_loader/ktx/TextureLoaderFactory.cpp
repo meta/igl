@@ -39,7 +39,7 @@ class TextureLoader : public ITextureLoader {
   [[nodiscard]] size_t getMemorySizeInBytesFromFile(uint32_t miplevel) const noexcept final {
     // Structure to hold the data for the callback function
     struct Data {
-      uint32_t mipLevel = 0;
+      uint32_t mipLevel{0};
       ktx_uint64_t size = 0;
     };
 

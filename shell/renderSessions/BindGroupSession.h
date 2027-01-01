@@ -42,7 +42,7 @@ class BindGroupSession : public RenderSession {
 
   VertexFormat vertexParameters_;
   FPSCounter fps_;
-  float angle_ = 0;
+  float angle_{0};
 
   void createSamplerAndTextures(const IDevice& /*device*/);
 };

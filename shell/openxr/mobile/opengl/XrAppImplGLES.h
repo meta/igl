@@ -37,7 +37,7 @@ class XrAppImplGLES final : public impl::XrAppImpl {
       .type = XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_ES_KHR,
   };
 #endif // IGL_WGL
-  IDevice* device_ = nullptr;
+  IDevice* device_{nullptr};
   RenderSessionConfig sessionConfig_;
 };
 } // namespace igl::shell::openxr::mobile

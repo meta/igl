@@ -60,9 +60,9 @@ class XrSwapchainProvider {
 
   XrSwapchain colorSwapchain_ = XR_NULL_HANDLE;
   XrSwapchain depthSwapchain_ = XR_NULL_HANDLE;
-  uint32_t currentImageIndex_ = 0;
+  uint32_t currentImageIndex_{0};
 
-  const uint8_t numViews_ =
-      1; // The number of layers of the underlying swapchain image would match numViews_.
+  const uint8_t numViews_{1}; // The number of layers of the underlying swapchain image would match
+                              // numViews_.
 };
 } // namespace igl::shell::openxr

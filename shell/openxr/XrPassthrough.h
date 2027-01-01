@@ -48,8 +48,8 @@ class XrPassthrough final {
   XrPassthroughLayerFB passthroughLayer_ = XR_NULL_HANDLE;
   XrCompositionLayerPassthroughFB compositionLayer_{XR_TYPE_COMPOSITION_LAYER_PASSTHROUGH_FB};
 
-  bool enabled_ = false;
-  float opacity_ = 1.0f;
+  bool enabled_{false};
+  float opacity_{1.0f};
 };
 
 } // namespace igl::shell::openxr

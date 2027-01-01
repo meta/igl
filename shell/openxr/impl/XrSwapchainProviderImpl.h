@@ -18,10 +18,10 @@ namespace igl::shell::openxr::impl {
 constexpr int64_t kSwapchainImageInvalidFormat = -1;
 
 struct SwapchainImageInfo {
-  int64_t colorFormat = kSwapchainImageInvalidFormat;
-  int64_t depthFormat = kSwapchainImageInvalidFormat;
-  uint32_t imageWidth = 0;
-  uint32_t imageHeight = 0;
+  int64_t colorFormat{kSwapchainImageInvalidFormat};
+  int64_t depthFormat{kSwapchainImageInvalidFormat};
+  uint32_t imageWidth{0};
+  uint32_t imageHeight{0};
 };
 
 inline bool operator==(const SwapchainImageInfo& lhs, const SwapchainImageInfo& rhs) noexcept {

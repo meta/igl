@@ -51,7 +51,7 @@ inline int64_t currentTimeInNs() {
 } // namespace
 
 XrHands::XrHands(XrInstance instance, XrSession session, bool handMeshSupported) noexcept :
-  instance_(instance), session_(session), handMeshSupported_(handMeshSupported) {
+  instance_(instance), session_(session), handMeshSupported_{handMeshSupported} {
   XR_CHECK(xrGetInstanceProcAddr(instance_,
                                  "xrCreateHandTrackerEXT",
                                  reinterpret_cast<PFN_xrVoidFunction*>(&xrCreateHandTrackerEXT_)));

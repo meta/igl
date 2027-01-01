@@ -54,7 +54,7 @@ constexpr auto kEngineName = "IGL";
 constexpr auto kSupportedViewConfigType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
 
 XrApp::XrApp(std::unique_ptr<impl::XrAppImpl>&& impl, bool shouldPresent) :
-  impl_(std::move(impl)), shellParams_(std::make_unique<ShellParams>()) {
+  impl_{std::move(impl)}, shellParams_(std::make_unique<ShellParams>()) {
   shellParams_->shouldPresent = shouldPresent;
   viewports_.fill({XR_TYPE_VIEW_CONFIGURATION_VIEW});
   views_.fill({XR_TYPE_VIEW});

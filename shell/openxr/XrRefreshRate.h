@@ -21,8 +21,8 @@ class XrRefreshRate final {
     kUseSpecificRefreshRate,
   };
   struct Params {
-    RefreshRateMode refreshRateMode = RefreshRateMode::kUseDefault;
-    float desiredSpecificRefreshRate = 90.0f;
+    RefreshRateMode refreshRateMode{RefreshRateMode::kUseDefault};
+    float desiredSpecificRefreshRate{90.0f};
   };
 
   XrRefreshRate(XrInstance instance, XrSession session) noexcept;
@@ -53,7 +53,7 @@ class XrRefreshRate final {
   PFN_xrRequestDisplayRefreshRateFB xrRequestDisplayRefreshRateFB_ = nullptr;
 
   std::vector<float> supportedRefreshRates_;
-  float currentRefreshRate_ = 0.0f;
+  float currentRefreshRate_{0.0f};
 };
 
 } // namespace igl::shell::openxr

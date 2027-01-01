@@ -14,7 +14,7 @@ namespace iglu::textureloader {
 
 TextureLoaderFactory::TextureLoaderFactory(
     std::vector<std::unique_ptr<ITextureLoaderFactory>>&& factories) :
-  factories_(std::move(factories)), minHeaderLength_(0), maxHeaderLength_(0) {
+  factories_(std::move(factories)), minHeaderLength_{0}, maxHeaderLength_{0} {
   IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_CREATE);
   bool first = true;
   for (const auto& factory : factories_) {

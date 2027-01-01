@@ -28,11 +28,11 @@ class MetalTextureAccessor : public ITextureAccessor {
 
  private:
   std::vector<unsigned char> latestBytesRead_;
-  RequestStatus status_ = RequestStatus::NotInitialized;
-  size_t textureWidth_ = 0;
-  size_t textureHeight_ = 0;
-  size_t textureBytesPerRow_ = 0;
-  size_t textureBytesPerImage_ = 0;
+  RequestStatus status_{RequestStatus::NotInitialized};
+  size_t textureWidth_{0};
+  size_t textureHeight_{0};
+  size_t textureBytesPerRow_{0};
+  size_t textureBytesPerImage_{0};
   std::shared_ptr<igl::IBuffer> readBuffer_ = nullptr;
   std::shared_ptr<igl::ICommandBuffer> lastRequestCommandBuffer_ = nullptr;
 };

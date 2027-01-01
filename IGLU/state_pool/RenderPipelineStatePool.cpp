@@ -29,7 +29,7 @@ std::shared_ptr<igl::IRenderPipelineState> RenderPipelineStatePool::createStateO
 /// MARK: - CountedRenderPipelineStatePool
 
 CountedRenderPipelineStatePool::CountedRenderPipelineStatePool(uint8_t compactDelay) noexcept :
-  compactDelay_(compactDelay) {}
+  compactDelay_{compactDelay} {}
 
 std::shared_ptr<igl::IRenderPipelineState> CountedRenderPipelineStatePool::getOrCreate(
     igl::IDevice& dev,

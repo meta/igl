@@ -34,11 +34,11 @@ XrSwapchainProvider::XrSwapchainProvider(std::unique_ptr<impl::XrSwapchainProvid
                                          XrSession session,
                                          impl::SwapchainImageInfo swapchainImageInfo,
                                          uint8_t numViews) noexcept :
-  impl_(std::move(impl)),
-  platform_(std::move(platform)),
+  impl_{std::move(impl)},
+  platform_{std::move(platform)},
   session_(session),
-  swapchainImageInfo_(swapchainImageInfo),
-  numViews_(numViews) {}
+  swapchainImageInfo_{swapchainImageInfo},
+  numViews_{numViews} {}
 
 XrSwapchainProvider::~XrSwapchainProvider() noexcept {
   if (colorSwapchain_ != XR_NULL_HANDLE) {

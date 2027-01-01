@@ -23,7 +23,7 @@ enum class RequestStatus : uint8_t {
 class ITextureAccessor {
  public:
   explicit ITextureAccessor(std::shared_ptr<igl::ITexture> texture) :
-    texture_(std::move(texture)) {}
+    texture_{std::move(texture)} {}
 
   virtual ~ITextureAccessor() = default;
 
