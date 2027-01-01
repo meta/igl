@@ -1072,14 +1072,14 @@ bool loadAndCache(const char* cacheFileName) {
           shapeData.clear();
           prevIndex = mtlIndex;
         }
-        vertexData.push_back({pos,
-                              glm::packSnorm3x10_1x2(vec4(normal, 0)),
-                              glm::packHalf2x16(uv),
-                              static_cast<uint32_t>(mtlIndex)});
-        shapeData.push_back({pos,
-                             glm::packSnorm3x10_1x2(vec4(normal, 0)),
-                             glm::packHalf2x16(uv),
-                             static_cast<uint32_t>(mtlIndex)});
+        vertexData.push_back({.position = pos,
+                              .normal = glm::packSnorm3x10_1x2(vec4(normal, 0)),
+                              .uv = glm::packHalf2x16(uv),
+                              .mtlIndex = static_cast<uint32_t>(mtlIndex)});
+        shapeData.push_back({.position = pos,
+                             .normal = glm::packSnorm3x10_1x2(vec4(normal, 0)),
+                             .uv = glm::packHalf2x16(uv),
+                             .mtlIndex = static_cast<uint32_t>(mtlIndex)});
       }
       indexOffset += 3;
     }
