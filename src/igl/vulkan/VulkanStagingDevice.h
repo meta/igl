@@ -112,7 +112,7 @@ class VulkanStagingDevice final {
     VkDeviceSize size = 0u;
     VkDeviceSize alignedSize = 0u;
     VulkanImmediateCommands::SubmitHandle handle;
-    uint32_t stagingBufferIndex = 0u;
+    uint32_t stagingBufferIndex{0u};
   };
 
   /**
@@ -163,7 +163,7 @@ class VulkanStagingDevice final {
   /// @brief Used to track the current staging buffer's id. Updated every time the staging buffer
   /// grows, it is used as the debug name for the staging buffer for easily tracking it during
   /// debugging
-  uint32_t stagingBufferCounter_ = 0;
+  uint32_t stagingBufferCounter_{0};
 
   /**
    * @brief Stores the used and unused blocks of memory in the staging buffer. There is no

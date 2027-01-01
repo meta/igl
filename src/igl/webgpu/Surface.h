@@ -78,9 +78,9 @@ class Surface final {
 
   Device& device_;
   Handle<WGPUSurface> surface_;
-  TextureFormat format_ = TextureFormat::Invalid;
-  uint32_t width_ = 0;
-  uint32_t height_ = 0;
+  TextureFormat format_{TextureFormat::Invalid};
+  uint32_t width_{0};
+  uint32_t height_{0};
 };
 
 } // namespace igl::webgpu

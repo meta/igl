@@ -33,7 +33,7 @@ class DeviceFeatureSet final {
  private:
   WGPUDevice IGL_NULLABLE device_;
   WGPULimits limits_ = WGPU_LIMITS_INIT;
-  bool limitsValid_ = false;
+  bool limitsValid_{false};
 };
 
 } // namespace igl::webgpu

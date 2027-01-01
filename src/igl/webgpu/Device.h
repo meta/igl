@@ -150,7 +150,7 @@ class Device final : public IDevice {
   mutable BindLayoutCache bindLayoutCache_;
   ldr::Pool<BindGroupTextureTag, BindGroupTextureDesc> bindGroupTexturesPool_;
   ldr::Pool<BindGroupBufferTag, BindGroupBufferDesc> bindGroupBuffersPool_;
-  mutable size_t shaderCompilationCount_ = 0;
+  mutable size_t shaderCompilationCount_{0};
   std::atomic<size_t> drawCount_ = 0;
 };
 

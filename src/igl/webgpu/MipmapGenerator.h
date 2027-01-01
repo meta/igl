@@ -25,13 +25,13 @@ class MipmapGenerator final {
   struct Target {
     WGPUTexture IGL_NULLABLE texture = nullptr;
     WGPUTextureFormat format = WGPUTextureFormat_Undefined;
-    bool filterable = true;
+    bool filterable{true};
     /// WebGPU array layers to process (cube faces are layers).
-    uint32_t baseLayer = 0;
-    uint32_t numLayers = 1;
+    uint32_t baseLayer{0};
+    uint32_t numLayers{1};
     /// Levels baseMipLevel + 1 .. baseMipLevel + numMipLevels - 1 are generated.
-    uint32_t baseMipLevel = 0;
-    uint32_t numMipLevels = 1;
+    uint32_t baseMipLevel{0};
+    uint32_t numMipLevels{1};
   };
 
   explicit MipmapGenerator(const WebGPUContext& ctx) : ctx_(ctx) {}

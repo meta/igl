@@ -33,7 +33,7 @@ class VulkanTexture final {
   VulkanImageView imageView_;
   // an index into VulkanContext::textures_
   // NOLINTNEXTLINE(readability-identifier-naming)
-  uint32_t textureId_ = 0;
+  uint32_t textureId_{0};
 };
 
 } // namespace igl::vulkan

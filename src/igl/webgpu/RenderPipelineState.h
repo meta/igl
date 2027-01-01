@@ -28,28 +28,28 @@ class WebGPUContext;
 /// field is a plain value with no padding, so keys compare and hash as bytes.
 struct RenderPipelineDynamicState {
   // Depth/stencil state.
-  uint8_t depthCompare = 0;
-  uint8_t depthWriteEnabled = 0;
-  uint8_t frontStencilCompare = 0;
-  uint8_t frontStencilFailOp = 0;
-  uint8_t frontDepthFailOp = 0;
-  uint8_t frontStencilPassOp = 0;
-  uint8_t backStencilCompare = 0;
-  uint8_t backStencilFailOp = 0;
-  uint8_t backDepthFailOp = 0;
-  uint8_t backStencilPassOp = 0;
+  uint8_t depthCompare{0};
+  uint8_t depthWriteEnabled{0};
+  uint8_t frontStencilCompare{0};
+  uint8_t frontStencilFailOp{0};
+  uint8_t frontDepthFailOp{0};
+  uint8_t frontStencilPassOp{0};
+  uint8_t backStencilCompare{0};
+  uint8_t backStencilFailOp{0};
+  uint8_t backDepthFailOp{0};
+  uint8_t backStencilPassOp{0};
   // Rasterization.
-  uint8_t cullMode = 0;
-  uint8_t frontFaceWinding = 0;
+  uint8_t cullMode{0};
+  uint8_t frontFaceWinding{0};
   // IndexFormat + 1 of the bound index buffer for indexed strip draws, 0 otherwise.
-  uint8_t stripIndexFormat = 0;
+  uint8_t stripIndexFormat{0};
   uint8_t padding[3] = {};
-  uint32_t stencilReadMask = ~0u;
-  uint32_t stencilWriteMask = ~0u;
-  float depthBias = 0.0f;
-  float depthBiasSlopeScale = 0.0f;
-  float depthBiasClamp = 0.0f;
-  uint32_t padding2 = 0;
+  uint32_t stencilReadMask{~0u};
+  uint32_t stencilWriteMask{~0u};
+  float depthBias{0.0f};
+  float depthBiasSlopeScale{0.0f};
+  float depthBiasClamp{0.0f};
+  uint32_t padding2{0};
   SampleClasses sampleClasses = 0;
 
   void setDepthStencilState(const DepthStencilStateDesc& desc);
@@ -134,15 +134,15 @@ class RenderPipelineState final : public IRenderPipelineState, public PipelineLa
   std::shared_ptr<ShaderModule> vertexModule_;
   std::shared_ptr<ShaderModule> fragmentModule_;
   PipelineBindings bindings_;
-  uint32_t numBindGroups_ = 0;
-  uint32_t requiredVertexBufferMask_ = 0;
+  uint32_t numBindGroups_{0};
+  uint32_t requiredVertexBufferMask_{0};
   WGPUTextureFormat depthStencilFormat_ = WGPUTextureFormat_Undefined;
   std::shared_ptr<RenderPipelineReflection> reflection_;
   std::unordered_map<RenderPipelineDynamicState,
                      Handle<WGPURenderPipeline>,
                      RenderPipelineDynamicStateHash>
       variants_;
-  size_t pipelineCreationCount_ = 0;
+  size_t pipelineCreationCount_{0};
 };
 
 } // namespace igl::webgpu

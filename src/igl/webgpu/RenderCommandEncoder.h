@@ -120,8 +120,8 @@ class RenderCommandEncoder final : public IRenderCommandEncoder {
   // A subresource attached to the pass.
   struct Attachment {
     WGPUTexture IGL_NULLABLE texture = nullptr;
-    uint32_t mipLevel = 0;
-    uint32_t layer = 0;
+    uint32_t mipLevel{0};
+    uint32_t layer{0};
   };
 
   RenderCommandEncoder(const std::shared_ptr<CommandBuffer>& commandBuffer, Device& device);
@@ -141,19 +141,19 @@ class RenderCommandEncoder final : public IRenderCommandEncoder {
   Handle<WGPURenderPassEncoder> pass_;
   ResourcesBinder binder_;
   std::vector<Attachment> attachments_;
-  uint32_t targetWidth_ = 0;
-  uint32_t targetHeight_ = 0;
+  uint32_t targetWidth_{0};
+  uint32_t targetHeight_{0};
 
   std::shared_ptr<RenderPipelineState> pipeline_;
   WGPURenderPipeline IGL_NULLABLE boundPipeline_ = nullptr;
   DepthStencilStateDesc depthStencilState_;
   std::optional<CullMode> cullMode_;
   std::optional<WindingMode> frontFaceWinding_;
-  float depthBias_ = 0.0f;
-  float depthBiasSlopeScale_ = 0.0f;
-  float depthBiasClamp_ = 0.0f;
+  float depthBias_{0.0f};
+  float depthBiasSlopeScale_{0.0f};
+  float depthBiasClamp_{0.0f};
   std::optional<IndexFormat> indexFormat_;
-  uint32_t boundVertexBuffers_ = 0;
+  uint32_t boundVertexBuffers_{0};
   std::array<Texture*, kMaxTextureUnits> textures_ = {};
 };
 

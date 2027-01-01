@@ -43,7 +43,7 @@ ComputePipelineState::ComputePipelineState(WebGPUContext& ctx,
                                            const DeviceFeatureSet& features,
                                            BindLayoutCache& layoutCache,
                                            ComputePipelineDesc desc) :
-  ctx_(ctx), features_(features), layoutCache_(layoutCache), desc_(std::move(desc)) {}
+  ctx_(ctx), features_(features), layoutCache_(layoutCache), desc_{std::move(desc)} {}
 
 ComputePipelineState::~ComputePipelineState() = default;
 

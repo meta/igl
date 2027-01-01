@@ -22,8 +22,6 @@ namespace igl::vulkan {
 /// @brief A helper class to build VkRenderPass objects.
 class VulkanRenderPassBuilder final {
  public:
-  VulkanRenderPassBuilder() = default;
-
   VulkanRenderPassBuilder& addColor(
       VkFormat format,
       VkAttachmentLoadOp loadOp,
@@ -117,13 +115,13 @@ class VulkanRenderPassBuilder final {
       IGL_SUBPASSES_MAX * (IGL_SUBPASSES_MAX - 1) / 2 + 2 * IGL_SUBPASSES_MAX;
 
   struct SubpassDependencyPair {
-    uint32_t srcSubpass = 0; // VK_SUBPASS_EXTERNAL for the dependencies on earlier commands
-    uint32_t dstSubpass = 0; // VK_SUBPASS_EXTERNAL for the dependencies of later commands
+    uint32_t srcSubpass{0}; // VK_SUBPASS_EXTERNAL for the dependencies on earlier commands
+    uint32_t dstSubpass{0}; // VK_SUBPASS_EXTERNAL for the dependencies of later commands
   };
 
   struct SubpassDependencies {
     std::array<SubpassDependencyPair, kMaxSubpassDependencies> pairs = {};
-    uint32_t count = 0;
+    uint32_t count{0};
   };
 
   // The dependencies of a render pass with subpasses.
@@ -145,11 +143,11 @@ class VulkanRenderPassBuilder final {
   std::vector<VkAttachmentReference2> refsColorResolve2_;
   VkAttachmentReference2 refDepth2_ = {};
   VkAttachmentReference2 refDepthResolve2_ = {};
-  uint32_t viewMask_ = 0;
-  uint32_t correlationMask_ = 0;
+  uint32_t viewMask_{0};
+  uint32_t correlationMask_{0};
   // the first numSubpasses_ entries are valid, the rest are zero
   std::array<RenderPassDesc::SubpassDesc, IGL_SUBPASSES_MAX> subpasses_ = {};
-  uint32_t numSubpasses_ = 0;
+  uint32_t numSubpasses_{0};
   // Only compatibilityKey() sets these, to the preserve masks of the builder that it copies. They
   // are zero in all other builders.
   std::array<uint32_t, IGL_SUBPASSES_MAX> compatPreserveMasks_ = {};

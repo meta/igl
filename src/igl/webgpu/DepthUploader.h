@@ -22,12 +22,12 @@ class WebGPUContext;
 class DepthUploader final {
  public:
   struct Region {
-    uint32_t mipLevel = 0;
-    uint32_t layer = 0;
-    uint32_t x = 0;
-    uint32_t y = 0;
-    uint32_t width = 0;
-    uint32_t height = 0;
+    uint32_t mipLevel{0};
+    uint32_t layer{0};
+    uint32_t x{0};
+    uint32_t y{0};
+    uint32_t width{0};
+    uint32_t height{0};
   };
 
   explicit DepthUploader(const WebGPUContext& ctx) : ctx_(ctx) {}

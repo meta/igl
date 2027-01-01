@@ -15,7 +15,7 @@ VulkanSemaphore::VulkanSemaphore(const VulkanFunctionTable& vf,
                                  VkDevice device,
                                  bool exportable,
                                  const char* debugName) :
-  vf_(&vf), device_(device), exportable_(exportable) {
+  vf_{&vf}, device_(device), exportable_{exportable} {
   IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_CREATE);
 
   const VkExportSemaphoreCreateInfo exportInfo = {
@@ -44,7 +44,7 @@ VulkanSemaphore::VulkanSemaphore(const VulkanFunctionTable& vf,
                                  uint64_t initialValue,
                                  bool exportable,
                                  const char* debugName) :
-  vf_(&vf), device_(device), exportable_(exportable) {
+  vf_{&vf}, device_(device), exportable_{exportable} {
   IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_CREATE);
 
   const VkExportSemaphoreCreateInfo exportInfo = {

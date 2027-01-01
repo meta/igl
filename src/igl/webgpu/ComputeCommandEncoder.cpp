@@ -20,7 +20,7 @@ namespace igl::webgpu {
 
 ComputeCommandEncoder::ComputeCommandEncoder(std::shared_ptr<CommandBuffer> commandBuffer,
                                              const ComputePassDesc& computePass) :
-  commandBuffer_(std::move(commandBuffer)),
+  commandBuffer_{std::move(commandBuffer)},
   binder_(commandBuffer_->getDevice().getContext(),
           commandBuffer_->getDevice().getDeviceFeatureSet()) {
   const std::optional<WGPUPassTimestampWrites> timestampWrites =

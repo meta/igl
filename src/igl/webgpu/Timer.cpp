@@ -23,7 +23,7 @@ std::shared_ptr<Timer> Timer::create(WebGPUContext& ctx, Result* IGL_NULLABLE ou
   return std::shared_ptr<Timer>(new Timer(std::move(queries)));
 }
 
-Timer::Timer(std::unique_ptr<TimestampQuerySet> queries) : queries_(std::move(queries)) {}
+Timer::Timer(std::unique_ptr<TimestampQuerySet> queries) : queries_{std::move(queries)} {}
 
 Timer::~Timer() = default;
 

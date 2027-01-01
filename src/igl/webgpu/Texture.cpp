@@ -51,11 +51,11 @@ struct Texture::Storage {
   const WGPUTextureFormat format;
   const ICapabilities::TextureFormatCapabilities caps;
   DeferredTextureSource deferred;
-  bool acquireAttempted = false;
-  bool presented = false;
-  uint64_t lastUseSerial = 0;
+  bool acquireAttempted{false};
+  bool presented{false};
+  uint64_t lastUseSerial{0};
   // Whether levels above the base level hold data (generated or uploaded).
-  bool mipsValid = false;
+  bool mipsValid{false};
 };
 
 namespace {
@@ -381,11 +381,11 @@ Texture::Texture(std::shared_ptr<Storage> storage,
                  uint32_t baseMipLevel,
                  uint32_t baseLayer) :
   ITexture(desc.format),
-  storage_(std::move(storage)),
+  storage_{std::move(storage)},
   desc_(desc),
   wgpuFormat_(wgpuFormat),
-  baseMipLevel_(baseMipLevel),
-  baseLayer_(baseLayer),
+  baseMipLevel_{baseMipLevel},
+  baseLayer_{baseLayer},
   textureId_(allocateResourceId()) {}
 
 Texture::~Texture() {

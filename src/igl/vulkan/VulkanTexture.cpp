@@ -10,7 +10,7 @@
 namespace igl::vulkan {
 
 VulkanTexture::VulkanTexture(VulkanImage&& image, VulkanImageView&& imageView) :
-  image(std::move(image)), imageView_(std::move(imageView)) {
+  image(std::move(image)), imageView_{std::move(imageView)} {
   IGL_PROFILER_FUNCTION_COLOR(IGL_PROFILER_COLOR_CREATE);
 
   IGL_DEBUG_ASSERT(this->image.valid());

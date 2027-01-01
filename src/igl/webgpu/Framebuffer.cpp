@@ -26,7 +26,7 @@ const std::shared_ptr<ITexture>& getCopySource(const FramebufferDesc::Attachment
 } // namespace
 
 Framebuffer::Framebuffer(WebGPUContext& ctx, FramebufferDesc desc) :
-  ctx_(ctx), desc_(std::move(desc)) {}
+  ctx_(ctx), desc_{std::move(desc)} {}
 
 std::vector<size_t> Framebuffer::getColorAttachmentIndices() const {
   std::vector<size_t> indices;

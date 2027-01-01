@@ -19,8 +19,8 @@ namespace igl::webgpu {
 namespace {
 
 struct CompilationInfoState {
-  bool completed = false;
-  bool hasErrors = false;
+  bool completed{false};
+  bool hasErrors{false};
   std::string messages;
 };
 
@@ -109,7 +109,7 @@ Result compileWgsl(const WebGPUContext& ctx,
 }
 
 ShaderModule::ShaderModule(ShaderModuleInfo info, WgslModule module) :
-  IShaderModule(std::move(info)), module_(std::move(module)) {}
+  IShaderModule(std::move(info)), module_{std::move(module)} {}
 
 std::shared_ptr<ShaderModule> ShaderModule::create(const WebGPUContext& ctx,
                                                    const ShaderModuleDesc& desc,

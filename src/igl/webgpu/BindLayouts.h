@@ -64,7 +64,7 @@ struct PipelineBinding {
   WgslBinding declaration;
   WGPUShaderStage visibility = WGPUShaderStage_None;
   /// Uniform buffers of group 1 use dynamic offsets, up to the device limit.
-  bool hasDynamicOffset = false;
+  bool hasDynamicOffset{false};
 };
 
 /// @brief The bindings a render or compute pipeline declares, per bind group, sorted by binding.

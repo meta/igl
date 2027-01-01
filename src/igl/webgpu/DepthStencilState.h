@@ -16,7 +16,7 @@ namespace igl::webgpu {
 /// descriptor; RenderPipelineState picks a pipeline variant for it at draw time.
 class DepthStencilState final : public IDepthStencilState {
  public:
-  explicit DepthStencilState(DepthStencilStateDesc desc) : desc_(std::move(desc)) {}
+  explicit DepthStencilState(DepthStencilStateDesc desc) : desc_{std::move(desc)} {}
 
   [[nodiscard]] const DepthStencilStateDesc& getDesc() const noexcept;
 
